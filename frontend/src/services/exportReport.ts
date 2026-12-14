@@ -1,0 +1,75 @@
+import type { ToolReport } from '../types/its';
+
+function triggerDownload(filename: string, content: string, mimeType: string): void {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  URL.revokeObjectURL(url);
+}
+
+export function exportReportAsJson(report: ToolReport): void {
+  const filename = `its-report-${report.toolId}-${report.id}.json`;
+  triggerDownload(filename, JSON.stringify(report, null, 2), 'application/json');
+}
+
+export function exportReportAsCsv(report: ToolReport): void {
+  const lines: string[] = [
+    'Section,Name,Inbound,Outbound,Total,AvgConfidence',
+    ...report.classBreakdown.map(
+      (row) =>
+        `VehicleClass,${row.vehicleClass},${row.inbound},${row.outbound},${row.total},${row.avgConfidence}`
+    ),
+    ...report.roiBreakdown.map(
+      (row) => `ROI,${row.roiName.replace(/,/g, ';')},${row.inbound},${row.outbound},${row.total},`
+    ),
+  ];
+  const filename = `its-report-${report.toolId}-${report.id}.csv`;
+  triggerDownload(filename, lines.join('\n'), 'text/csv;charset=utf-8');
+}
+
+export function formatReportAsMarkdown(report: ToolReport): string {
+  const classRows = report.classBreakdown
+    .map(
+      (r) =>
+        `| ${r.vehicleClass} | ${r.inbound} | ${r.outbound} | ${r.total} | ${(r.avgConfidence * 100).toFixed(0)}% |`
+    )
+    .join('\n');
+
+  const roiRows = report.roiBreakdown
+    .map((r) => `| ${r.roiName} (${r.kind}) | ${r.inbound} | ${r.outbound} | ${r.total} |`)
+    .join('\n');
+
+  return [
+    `# ITS Vision Report — ${report.toolName}`,
+    '',
+    `- **Report ID:** ${report.id}`,
+    `- **Generated:** ${new Date(report.createdAt).toLocaleString()}`,
+    `- **Video Source:** ${report.sourceLabel} (${report.sourceType})`,
+    `- **Model:** ${report.modelName}`,
+    `- **Execution Mode:** ${report.executionMode}`,
+    `- **Total Vehicles:** ${report.totalVehicles}`,
+    `- **Peak Flow:** ${report.peakFlowPerMin} veh/min`,
+    `- **Average FPS:** ${report.avgFps}`,
+    '',
+    '## Vehicle Class Breakdown',
+    '| Class | Inbound | Outbound | Total | Avg Confidence |',
+    '| --- | ---: | ---: | ---: | ---: |',
+    classRows,
+    '',
+    '## Region of Interest (ROI) Breakdown',
+    '| ROI | Inbound | Outbound | Total |',
+    '| --- | ---: | ---: | ---: |',
+    roiRows,
+    '',
+  ].join('\n');
+}
+
+export function exportReportAsMarkdown(report: ToolReport): void {
+  const filename = `its-report-${report.toolId}-${report.id}.md`;
+  triggerDownload(filename, formatReportAsMarkdown(report), 'text/markdown;charset=utf-8');
+}

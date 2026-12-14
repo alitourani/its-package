@@ -1,0 +1,402 @@
+import React, { useState } from 'react';
+import {
+  Check,
+  ClipboardCopy,
+  Download,
+  FileJson,
+  FileSpreadsheet,
+  FileText,
+  Trash2,
+} from 'lucide-react';
+import {
+  exportReportAsCsv,
+  exportReportAsJson,
+  exportReportAsMarkdown,
+  formatReportAsMarkdown,
+} from '../services/exportReport';
+import type { ToolReport } from '../types/its';
+
+interface ReportSectionProps {
+  reports: ToolReport[];
+  selectedReportId: string | null;
+  onSelectReport: (id: string) => void;
+  onDeleteReport: (id: string) => void;
+  onClearAll: () => void;
+}
+
+export const ReportSection: React.FC<ReportSectionProps> = ({
+  reports,
+  selectedReportId,
+  onSelectReport,
+  onDeleteReport,
+  onClearAll,
+}) => {
+  const [copied, setCopied] = useState(false);
+
+  const activeReport =
+    reports.find((r) => r.id === selectedReportId) ?? reports[0] ?? null;
+
+  const handleCopyMarkdown = async () => {
+    if (!activeReport) return;
+    try {
+      await navigator.clipboard.writeText(formatReportAsMarkdown(activeReport));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard API unavailable in restricted contexts
+    }
+  };
+
+  const maxClassTotal = activeReport
+    ? Math.max(1, ...activeReport.classBreakdown.map((c) => c.total))
+    : 1;
+
+  return (
+    <section className="section-card" aria-labelledby="section-report-title">
+      <div className="section-header">
+        <div className="section-title-group">
+          <span className="section-index">3</span>
+          <div>
+            <h2 id="section-report-title" className="section-title">
+              Pipeline Output &amp; Export Reports
+            </h2>
+            <p className="section-desc">
+              Review structured results for each tool run and export to JSON, CSV, or Markdown.
+            </p>
+          </div>
+        </div>
+
+        {activeReport && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => exportReportAsJson(activeReport)}
+            >
+              <FileJson size={14} />
+              Export JSON
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => exportReportAsCsv(activeReport)}
+            >
+              <FileSpreadsheet size={14} />
+              Export CSV
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => exportReportAsMarkdown(activeReport)}
+            >
+              <FileText size={14} />
+              Export MD
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={handleCopyMarkdown}
+            >
+              {copied ? <Check size={14} /> : <ClipboardCopy size={14} />}
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="section-body">
+        {!activeReport ? (
+          <div
+            style={{
+              padding: '38px 24px',
+              textAlign: 'center',
+              border: '1px dashed var(--border-medium)',
+              borderRadius: 'var(--radius-md)',
+              backgroundColor: 'var(--bg-subtle)',
+            }}
+          >
+            <Download size={32} color="#65a30d" strokeWidth={1.6} />
+            <div
+              style={{
+                marginTop: 10,
+                fontSize: 15.5,
+                fontWeight: 700,
+                color: 'var(--text-strong)',
+              }}
+            >
+              No Analysis Reports Yet
+            </div>
+            <p
+              style={{
+                margin: '6px auto 0',
+                maxWidth: 460,
+                fontSize: 13.5,
+                fontWeight: 300,
+                color: 'var(--text-muted)',
+              }}
+            >
+              Load a roadway video in Section 1 and click <strong>Run Traffic Count</strong> in
+              Section 2 to generate structured analytics and exportable reports.
+            </p>
+          </div>
+        ) : (
+          <div>
+            {/* Run History Selector Bar */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                marginBottom: 20,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-secondary)' }}>
+                  Saved Runs ({reports.length}):
+                </span>
+                {reports.map((rpt) => {
+                  const selected = rpt.id === activeReport.id;
+                  return (
+                    <button
+                      key={rpt.id}
+                      type="button"
+                      className={`chip ${selected ? 'selected' : ''}`}
+                      onClick={() => onSelectReport(rpt.id)}
+                    >
+                      <span>{rpt.toolName}</span>
+                      <span style={{ fontWeight: 300 }}>
+                        · {new Date(rpt.createdAt).toLocaleTimeString()}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => onDeleteReport(activeReport.id)}
+                >
+                  <Trash2 size={14} />
+                  Delete Run
+                </button>
+                {reports.length > 1 && (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={onClearAll}>
+                    Clear All
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Metadata Banner */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                padding: '10px 14px',
+                borderRadius: 'var(--radius-sm)',
+                backgroundColor: 'var(--bg-subtle)',
+                border: '1px solid var(--border-light)',
+                marginBottom: 18,
+                fontSize: 12.5,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div>
+                <strong>Source:</strong> {activeReport.sourceLabel} &nbsp;|&nbsp;{' '}
+                <strong>Model:</strong> {activeReport.modelName} &nbsp;|&nbsp;{' '}
+                <strong>Mode:</strong>{' '}
+                {activeReport.executionMode === 'rest-api'
+                  ? 'Python REST API'
+                  : 'Client Demo Simulator'}
+              </div>
+              <span className="badge badge-lime">
+                Processed in {activeReport.processingDurationSec}s
+              </span>
+            </div>
+
+            {/* KPI Cards */}
+            <div className="kpi-grid">
+              <div className="kpi-card" style={{ borderTop: '3px solid var(--color-primary)' }}>
+                <div className="kpi-label">Total Vehicles Counted</div>
+                <div className="kpi-value">{activeReport.totalVehicles}</div>
+                <div className="kpi-meta">Across {activeReport.roiBreakdown.length} active ROI(s)</div>
+              </div>
+
+              <div className="kpi-card" style={{ borderTop: '3px solid var(--color-secondary)' }}>
+                <div className="kpi-label">Peak Flow Rate</div>
+                <div className="kpi-value">{activeReport.peakFlowPerMin}</div>
+                <div className="kpi-meta">Estimated vehicles / minute</div>
+              </div>
+
+              <div className="kpi-card" style={{ borderTop: '3px solid var(--text-secondary)' }}>
+                <div className="kpi-label">Inference Throughput</div>
+                <div className="kpi-value">{activeReport.avgFps}</div>
+                <div className="kpi-meta">Frames per second ({activeReport.modelName})</div>
+              </div>
+
+              <div className="kpi-card" style={{ borderTop: '3px solid var(--color-primary)' }}>
+                <div className="kpi-label">Dominant Class</div>
+                <div className="kpi-value" style={{ textTransform: 'capitalize', fontSize: 24 }}>
+                  {activeReport.classBreakdown[0]?.vehicleClass ?? '—'}
+                </div>
+                <div className="kpi-meta">
+                  {activeReport.classBreakdown[0]?.total ?? 0} detections
+                </div>
+              </div>
+            </div>
+
+            {/* Visual Distribution + Tables */}
+            <div className="config-grid">
+              {/* Bar Distribution Chart */}
+              <div className="subpanel col-span-6" style={{ backgroundColor: '#ffffff' }}>
+                <h3 className="subpanel-title">
+                  <span>Directional Distribution by Class</span>
+                  <span style={{ fontSize: 11.5, fontWeight: 400, color: 'var(--text-muted)' }}>
+                    <span style={{ color: 'var(--color-primary)', fontWeight: 700 }}>■</span>{' '}
+                    Inbound &nbsp;
+                    <span style={{ color: 'var(--color-secondary-strong)', fontWeight: 700 }}>
+                      ■
+                    </span>{' '}
+                    Outbound
+                  </span>
+                </h3>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {activeReport.classBreakdown.map((row) => {
+                    const inPct = (row.inbound / maxClassTotal) * 100;
+                    const outPct = (row.outbound / maxClassTotal) * 100;
+                    return (
+                      <div key={row.vehicleClass}>
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            fontSize: 12.5,
+                            marginBottom: 4,
+                          }}
+                        >
+                          <span style={{ fontWeight: 700, textTransform: 'capitalize' }}>
+                            {row.vehicleClass}
+                          </span>
+                          <span style={{ color: 'var(--text-muted)' }}>
+                            {row.inbound} in / {row.outbound} out ({row.total} total)
+                          </span>
+                        </div>
+                        <div
+                          style={{
+                            height: 12,
+                            borderRadius: 99,
+                            backgroundColor: 'var(--bg-muted)',
+                            overflow: 'hidden',
+                            display: 'flex',
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: `${inPct}%`,
+                              backgroundColor: 'var(--color-primary)',
+                            }}
+                          />
+                          <div
+                            style={{
+                              width: `${outPct}%`,
+                              backgroundColor: 'var(--color-secondary)',
+                            }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* ROI Breakdown Table */}
+              <div className="subpanel col-span-6" style={{ backgroundColor: '#ffffff' }}>
+                <h3 className="subpanel-title">Counts per Region of Interest (ROI)</h3>
+                <div className="data-table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>ROI Name</th>
+                        <th>Type</th>
+                        <th>Inbound</th>
+                        <th>Outbound</th>
+                        <th>Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {activeReport.roiBreakdown.map((roi) => (
+                        <tr key={roi.roiId}>
+                          <td style={{ fontWeight: 500 }}>{roi.roiName}</td>
+                          <td style={{ textTransform: 'capitalize', color: 'var(--text-muted)' }}>
+                            {roi.kind}
+                          </td>
+                          <td>{roi.inbound}</td>
+                          <td>{roi.outbound}</td>
+                          <td style={{ fontWeight: 700 }}>{roi.total}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Full Class Breakdown Table */}
+              <div className="col-span-12">
+                <div className="data-table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Vehicle Class</th>
+                        <th>Inbound</th>
+                        <th>Outbound</th>
+                        <th>Total Count</th>
+                        <th>Avg YOLOE Confidence</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {activeReport.classBreakdown.map((row) => (
+                        <tr key={row.vehicleClass}>
+                          <td style={{ fontWeight: 700, textTransform: 'capitalize' }}>
+                            {row.vehicleClass}
+                          </td>
+                          <td>{row.inbound}</td>
+                          <td>{row.outbound}</td>
+                          <td style={{ fontWeight: 700 }}>{row.total}</td>
+                          <td>
+                            <span className="badge badge-lime">
+                              {(row.avgConfidence * 100).toFixed(0)}%
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            {activeReport.notes && (
+              <p
+                style={{
+                  margin: '16px 0 0',
+                  fontSize: 12.5,
+                  fontWeight: 300,
+                  color: 'var(--text-muted)',
+                }}
+              >
+                {activeReport.notes}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+};
