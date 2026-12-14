@@ -47,4 +47,4 @@ npm run build
 
 The workflow at `.github/workflows/deploy-pages.yml` automatically builds `frontend/` and publishes `frontend/dist` to GitHub Pages on pushes to `main`.
 
-> **First-time repository setup:** In GitHub repository **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**.
+> **First-time repository setup:** The workflow enables GitHub Pages with **GitHub Actions** on its first run. If automatic setup is unavailable, set **Source** to **GitHub Actions** in repository **Settings → Pages → Build and deployment**.
