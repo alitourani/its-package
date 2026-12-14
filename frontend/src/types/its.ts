@@ -1,4 +1,4 @@
-export type VideoSourceType = 'upload' | 'youtube' | 'demo';
+export type VideoSourceType = 'upload' | 'youtube';
 
 export interface VideoSource {
   type: VideoSourceType;

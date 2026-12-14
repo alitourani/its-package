@@ -131,7 +131,7 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
                 margin: '6px auto 0',
                 maxWidth: 460,
                 fontSize: 13.5,
-                fontWeight: 300,
+                fontWeight: 400,
                 color: 'var(--text-muted)',
               }}
             >
@@ -166,7 +166,7 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
                       onClick={() => onSelectReport(rpt.id)}
                     >
                       <span>{rpt.toolName}</span>
-                      <span style={{ fontWeight: 300 }}>
+                      <span style={{ fontWeight: 400 }}>
                         · {new Date(rpt.createdAt).toLocaleTimeString()}
                       </span>
                     </button>
@@ -387,7 +387,7 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
                 style={{
                   margin: '16px 0 0',
                   fontSize: 12.5,
-                  fontWeight: 300,
+                  fontWeight: 400,
                   color: 'var(--text-muted)',
                 }}
               >

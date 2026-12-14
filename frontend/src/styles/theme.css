@@ -6,10 +6,11 @@
   --bg-muted: #f2f4f7;
 
   /* Dark Grey Typography Scale */
-  --text-strong: #22262b;
-  --text-primary: #333840;
-  --text-secondary: #4f5661;
-  --text-muted: #6c737f;
+  --text-strong: #1f2328;
+  --text-primary: #2f353d;
+  --text-secondary: #434a54;
+  --text-muted: #555c68;
+  --bg-section-frame: #f2f4f6;
 
   /* Primary Accent — Orange */
   --color-primary: #ff6b00;
@@ -129,9 +130,9 @@ textarea {
 
 .brand-subtitle {
   margin: 2px 0 0;
-  font-size: 12.5px;
-  font-weight: 300;
-  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-secondary);
 }
 
 .header-actions {
@@ -148,6 +149,13 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 28px;
+}
+
+.section-frame {
+  background-color: var(--bg-section-frame);
+  border: 1px solid var(--border-light);
+  border-radius: 18px;
+  padding: 16px;
 }
 
 .section-card {
@@ -199,7 +207,7 @@ textarea {
 .section-desc {
   margin: 2px 0 0;
   font-size: 13px;
-  font-weight: 300;
+  font-weight: 400;
   color: var(--text-muted);
 }
 
@@ -597,7 +605,7 @@ textarea {
 .kpi-meta {
   margin-top: 6px;
   font-size: 12px;
-  font-weight: 300;
+  font-weight: 400;
   color: var(--text-secondary);
 }
 
@@ -641,7 +649,7 @@ textarea {
   border-top: 1px solid var(--border-light);
   padding: 20px 0;
   font-size: 12.5px;
-  font-weight: 300;
+  font-weight: 400;
   color: var(--text-muted);
   background-color: var(--bg-subtle);
 }

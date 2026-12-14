@@ -21,7 +21,7 @@ its-package/
 
 ## Frontend Capabilities (Step 1)
 
-1. **Roadway Video Player & Source Selector**: Upload local video files (`.mp4`, `.webm`, `.mov`), load YouTube links, or launch the built-in 4-lane Demo Roadway stream, with an interactive SVG Region of Interest (ROI) and Counting Line drawer overlaid on the player.
+1. **Roadway Video Player & Source Selector**: Defaults to YouTube roadway streams (with built-in roadway presets and custom URL loading) or local video file uploads (`.mp4`, `.webm`, `.mov`), with an interactive SVG Region of Interest (ROI) and Counting Line drawer overlaid on the player.
 2. **Tabbed Processing Tools & Configurations**:
    - **Traffic Count (v1)**: Configure YOLOE 2026 model variant, confidence/IoU thresholds, frame stride, target vehicle classes, and directional ROIs.
    - **Vehicle Tracking (v2 slot)**: ByteTrack / BoT-SORT / DeepOC-SORT configuration schema.

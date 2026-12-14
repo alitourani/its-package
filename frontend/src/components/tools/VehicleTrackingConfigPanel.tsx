@@ -33,7 +33,7 @@ export const VehicleTrackingConfigPanel: React.FC<VehicleTrackingConfigPanelProp
               <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-strong)' }}>
                 Modular Pipeline Slot — Vehicle Multi-Object Tracking (v2 Roadmap)
               </div>
-              <div style={{ fontSize: 12.5, fontWeight: 300, color: 'var(--text-secondary)' }}>
+              <div style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--text-secondary)' }}>
                 Configuration schema is ready to bind to the standalone Python{' '}
                 <code>its_package.tracking</code> module and REST endpoint{' '}
                 <code>/api/v1/pipelines/vehicle-tracking</code>.

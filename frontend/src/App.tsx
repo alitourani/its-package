@@ -4,6 +4,7 @@ import { ReportSection } from './components/ReportSection';
 import { ToolsSection } from './components/ToolsSection';
 import { VideoPlayerSection } from './components/VideoPlayerSection';
 import { runTrafficCountPipeline } from './services/apiClient';
+import { YOUTUBE_PRESETS } from './utils/youtube';
 import type {
   BackendConnectionConfig,
   LicensePlateConfig,
@@ -61,7 +62,12 @@ export const App: React.FC = () => {
     apiStatus: 'idle',
   });
 
-  const [source, setSource] = useState<VideoSource | null>(null);
+  const [source, setSource] = useState<VideoSource | null>({
+    type: 'youtube',
+    label: YOUTUBE_PRESETS[0].label,
+    url: YOUTUBE_PRESETS[0].url,
+    youtubeId: YOUTUBE_PRESETS[0].id,
+  });
   const [activeTool, setActiveTool] = useState<ToolId>('traffic-count');
 
   const [trafficConfig, setTrafficConfig] =
@@ -143,39 +149,45 @@ export const App: React.FC = () => {
       <main className="main-content">
         <div className="app-container" style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
           {/* Section 1: Big Video Player on Top */}
-          <VideoPlayerSection
-            source={source}
-            onSelectSource={setSource}
-            rois={trafficConfig.rois}
-            onCreateRoi={handleCreateRoi}
-          />
+          <div className="section-frame">
+            <VideoPlayerSection
+              source={source}
+              onSelectSource={setSource}
+              rois={trafficConfig.rois}
+              onCreateRoi={handleCreateRoi}
+            />
+          </div>
 
           {/* Section 2: Tabbed Processing Tools & Configurations */}
-          <ToolsSection
-            activeTool={activeTool}
-            onSelectTool={setActiveTool}
-            trafficConfig={trafficConfig}
-            onChangeTrafficConfig={setTrafficConfig}
-            trackingConfig={trackingConfig}
-            onChangeTrackingConfig={setTrackingConfig}
-            plateConfig={plateConfig}
-            onChangePlateConfig={setPlateConfig}
-            onRunTrafficCount={handleRunTrafficCount}
-            onResetTrafficConfig={() => setTrafficConfig(DEFAULT_TRAFFIC_CONFIG)}
-            isRunning={isRunning}
-            progressPct={progressPct}
-            hasSource={Boolean(source)}
-            errorMsg={runError}
-          />
+          <div className="section-frame">
+            <ToolsSection
+              activeTool={activeTool}
+              onSelectTool={setActiveTool}
+              trafficConfig={trafficConfig}
+              onChangeTrafficConfig={setTrafficConfig}
+              trackingConfig={trackingConfig}
+              onChangeTrackingConfig={setTrackingConfig}
+              plateConfig={plateConfig}
+              onChangePlateConfig={setPlateConfig}
+              onRunTrafficCount={handleRunTrafficCount}
+              onResetTrafficConfig={() => setTrafficConfig(DEFAULT_TRAFFIC_CONFIG)}
+              isRunning={isRunning}
+              progressPct={progressPct}
+              hasSource={Boolean(source)}
+              errorMsg={runError}
+            />
+          </div>
 
           {/* Section 3: Reports & Export */}
-          <ReportSection
-            reports={reports}
-            selectedReportId={selectedReportId}
-            onSelectReport={setSelectedReportId}
-            onDeleteReport={handleDeleteReport}
-            onClearAll={handleClearReports}
-          />
+          <div className="section-frame">
+            <ReportSection
+              reports={reports}
+              selectedReportId={selectedReportId}
+              onSelectReport={setSelectedReportId}
+              onDeleteReport={handleDeleteReport}
+              onClearAll={handleClearReports}
+            />
+          </div>
         </div>
       </main>
 

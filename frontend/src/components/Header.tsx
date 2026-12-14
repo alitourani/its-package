@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Activity, Cpu, Globe, Server } from 'lucide-react';
+import { Activity, ExternalLink, Github, Globe, Server } from 'lucide-react';
 import type { BackendConnectionConfig } from '../types/its';
 import { checkBackendHealth } from '../services/apiClient';
 
@@ -48,10 +48,17 @@ export const Header: React.FC<HeaderProps> = ({ backend, onChangeBackend }) => {
         </div>
 
         <div className="header-actions">
-          <span className="badge badge-lime">
-            <Cpu size={14} />
-            Frontend v0.1 (GitHub Pages)
-          </span>
+          <a
+            href="https://github.com/alitourani/its-package"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-sm btn-secondary"
+            title="Open alitourani/its-package on GitHub"
+          >
+            <Github size={14} />
+            Frontend v0.1 (GitHub)
+            <ExternalLink size={13} />
+          </a>
 
           <button
             type="button"

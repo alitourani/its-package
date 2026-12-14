@@ -212,7 +212,7 @@ export const TrafficCountConfigPanel: React.FC<TrafficCountConfigPanelProps> = (
           style={{
             margin: '0 0 12px',
             fontSize: 12.5,
-            fontWeight: 300,
+            fontWeight: 400,
             color: 'var(--text-muted)',
           }}
         >
@@ -362,7 +362,7 @@ export const TrafficCountConfigPanel: React.FC<TrafficCountConfigPanelProps> = (
               {errorMsg}
             </span>
           ) : (
-            <span style={{ fontSize: 13, fontWeight: 300, color: 'var(--text-muted)' }}>
+            <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-muted)' }}>
               {hasSource
                 ? 'Ready to analyze loaded video source and push results to the Report section.'
                 : 'Load a video source in Section 1 to run Traffic Count analysis.'}
