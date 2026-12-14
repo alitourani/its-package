@@ -58,6 +58,7 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
       url: objectUrl,
       fileName: file.name,
       fileSizeBytes: file.size,
+      file,
     });
   };
 

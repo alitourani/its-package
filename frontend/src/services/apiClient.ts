@@ -5,10 +5,11 @@ export interface HealthResponse {
   status: 'ok';
   engine: string;
   version: string;
+  pythonVersion?: string;
 }
 
 /**
- * Checks whether the Python FastAPI/Flask YOLOE-2026 backend is reachable.
+ * Checks whether the Python FastAPI YOLOE-2026 backend is reachable.
  */
 export async function checkBackendHealth(baseUrl: string): Promise<HealthResponse> {
   const cleanUrl = baseUrl.replace(/\/+$/, '');
@@ -21,6 +22,17 @@ export async function checkBackendHealth(baseUrl: string): Promise<HealthRespons
     throw new Error(`Health check failed with status ${response.status}`);
   }
   return (await response.json()) as HealthResponse;
+}
+
+async function parseErrorDetail(response: Response): Promise<string> {
+  const errText = await response.text();
+  try {
+    const parsed = JSON.parse(errText) as { detail?: string; error?: string };
+    if (parsed.detail) return parsed.detail;
+  } catch {
+    // Plain text response fallback
+  }
+  return errText || `Backend API error (${response.status})`;
 }
 
 /**
@@ -42,23 +54,38 @@ export async function runTrafficCountPipeline(params: {
 
   onProgress?.(20);
   const cleanUrl = baseUrl.replace(/\/+$/, '');
-  const response = await fetch(`${cleanUrl}/api/v1/pipelines/traffic-count`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      source: {
-        type: source.type,
-        label: source.label,
-        url: source.type === 'youtube' ? source.url : undefined,
-        fileName: source.fileName,
-      },
-      config,
-    }),
-  });
+
+  let response: Response;
+  if (source.type === 'upload' && source.file) {
+    const formData = new FormData();
+    formData.append('file', source.file);
+    formData.append('config_json', JSON.stringify(config));
+    formData.append('source_label', source.label);
+
+    response = await fetch(`${cleanUrl}/api/v1/pipelines/traffic-count/upload`, {
+      method: 'POST',
+      body: formData,
+    });
+  } else {
+    response = await fetch(`${cleanUrl}/api/v1/pipelines/traffic-count`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        source: {
+          type: source.type,
+          label: source.label,
+          url: source.url,
+          youtubeId: source.youtubeId,
+          fileName: source.fileName,
+        },
+        config,
+      }),
+    });
+  }
 
   if (!response.ok) {
-    const errText = await response.text();
-    throw new Error(`Backend API error (${response.status}): ${errText || 'Unknown error'}`);
+    const detail = await parseErrorDetail(response);
+    throw new Error(detail);
   }
 
   onProgress?.(100);

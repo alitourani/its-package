@@ -220,8 +220,8 @@ export const TrafficCountConfigPanel: React.FC<TrafficCountConfigPanelProps> = (
               backgroundColor: '#ffffff',
             }}
           >
-            No polygon ROIs configured yet. Analysis will count across the full video frame, or
-            click <strong>+ Draw Polygon ROI</strong> under the video player.
+            No polygon ROIs configured yet. Define at least one polygon ROI by clicking{' '}
+            <strong>+ Draw Polygon ROI</strong> under the video player before running Traffic Count.
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 280, overflowY: 'auto' }}>
@@ -346,9 +346,20 @@ export const TrafficCountConfigPanel: React.FC<TrafficCountConfigPanelProps> = (
               </div>
             </div>
           ) : errorMsg ? (
-            <span style={{ fontSize: 13, color: 'var(--color-primary-hover)', fontWeight: 500 }}>
+            <div
+              role="alert"
+              style={{
+                padding: '9px 12px',
+                borderRadius: 'var(--radius-sm)',
+                backgroundColor: 'var(--color-primary-soft)',
+                border: '1px solid var(--color-primary-border)',
+                fontSize: 13,
+                color: 'var(--color-primary-hover)',
+                fontWeight: 500,
+              }}
+            >
               {errorMsg}
-            </span>
+            </div>
           ) : (
             <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-muted)' }}>
               {hasSource

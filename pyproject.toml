@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "its-package"
+version = "0.1.0"
+description = "Modular Vision-Based Intelligent Transportation System using YOLOE 2026 and FastAPI"
+readme = "README.md"
+requires-python = ">=3.14"
+license = { file = "LICENSE" }
+dependencies = [
+    "fastapi>=0.115.0",
+    "numpy>=2.0.0",
+    "opencv-python-headless>=4.10.0",
+    "pydantic>=2.9.0",
+    "python-multipart>=0.0.12",
+    "ultralytics>=8.4.0",
+    "uvicorn[standard]>=0.32.0",
+    "yt-dlp>=2025.1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "httpx>=0.27.0",
+    "pytest>=8.3.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["its_package*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

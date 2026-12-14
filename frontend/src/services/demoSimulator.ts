@@ -36,21 +36,13 @@ export async function simulateTrafficCountReport(
     onProgress?.(pct);
   }
 
-  const activeRois = config.rois.filter((roi) => roi.enabled);
-  const effectiveRois =
-    activeRois.length > 0
-      ? activeRois
-      : [
-          {
-            id: 'full-frame',
-            name: 'Full Frame (Default)',
-            kind: 'polygon' as const,
-            points: [],
-            direction: 'bidirectional' as const,
-            color: '#ff6b00',
-            enabled: true,
-          },
-        ];
+  const activeRois = config.rois.filter((roi) => roi.enabled && roi.points.length >= 3);
+  if (activeRois.length === 0) {
+    throw new Error(
+      'No enabled polygon Region of Interest (ROI) is defined. Please draw at least one polygon ROI on the video before running Traffic Count.'
+    );
+  }
+  const effectiveRois = activeRois;
 
   const classes =
     config.targetClasses.length > 0 ? config.targetClasses : (['car'] as VehicleClass[]);

@@ -1,6 +1,6 @@
 # its-package
 
-Vision-based Intelligent Transportation System (ITS) with a modular Python CV backend (planned with **YOLOE 2026** + standalone library modules + REST API) and a **TypeScript + React** web interface.
+Vision-based Intelligent Transportation System (ITS) with a modular **Python 3.14** CV backend (**YOLOE 2026** + standalone library modules + **FastAPI** REST API) and a **TypeScript + React** web interface.
 
 ## Project Structure
 
@@ -16,34 +16,77 @@ its-package/
 │   │   ├── types/            # Shared TypeScript interfaces for pipelines & reports
 │   │   └── utils/            # YouTube URL parser & embed builder
 │   └── package.json
-└── (upcoming) its_package/   # Modular standalone Python CV pipelines + FastAPI REST wrapper
+├── its_package/              # Modular Python 3.14 package (standalone + REST API)
+│   ├── models/yoloe.py       # initialize_yoloe_model(), filter_model_classes(), filter_detections_by_classes()
+│   ├── geometry/roi.py       # validate_rois(), point_in_polygon(), scale_polygon_to_frame()
+│   ├── video/source.py       # Local video & YouTube stream resolution + frame iterator
+│   ├── pipelines/            # count_vehicles_in_roi() standalone pipeline
+│   └── api/                  # FastAPI REST API (/api/v1/health, /models/initialize, /pipelines/traffic-count)
+├── tests/                    # Pytest suite for standalone modules and REST API
+└── pyproject.toml
 ```
 
-## Frontend Capabilities (Step 1)
+## Standalone Python 3.14 Usage
 
-1. **Roadway Video Player & Source Selector**: Defaults to YouTube roadway streams (with built-in roadway presets and custom URL loading) or local video file uploads (`.mp4`, `.webm`, `.mov`), with an interactive SVG Region of Interest (ROI) and Counting Line drawer overlaid on the player.
-2. **Tabbed Processing Tools & Configurations**:
-   - **Traffic Count (v1)**: Configure YOLOE 2026 model variant, confidence/IoU thresholds, frame stride, target vehicle classes, and directional ROIs.
-   - **Vehicle Tracking (v2 slot)**: ByteTrack / BoT-SORT / DeepOC-SORT configuration schema.
-   - **License Plate Detection (v2 slot)**: YOLOE-2026-LP + OCR configuration schema.
-3. **Report & Export Section**: Stores run outputs with KPIs, directional class distribution bars, ROI tables, and JSON / CSV / Markdown export.
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
 
-## Local Development
+Use the modular CV functions directly in Python without starting the web API:
+
+```python
+from its_package import initialize_yoloe_model, filter_model_classes, count_vehicles_in_roi
+from its_package.schemas import Point2D, RoiRegion, TrafficCountConfig
+
+model = initialize_yoloe_model("yoloe-2026-s")
+filter_model_classes(model, ["car", "truck", "bus"])
+
+config = TrafficCountConfig(
+    model_variant="yoloe-2026-s",
+    target_classes=["car", "truck", "bus"],
+    rois=[
+        RoiRegion(
+            id="roi-1",
+            name="Highway Zone",
+            points=[
+                Point2D(x=0.2, y=0.3),
+                Point2D(x=0.8, y=0.3),
+                Point2D(x=0.8, y=0.8),
+                Point2D(x=0.2, y=0.8),
+            ],
+        )
+    ],
+)
+
+# Raises RoiRequiredError if no enabled polygon ROI is defined (or returns None with raise_on_missing_roi=False)
+report = count_vehicles_in_roi("roadway.mp4", config, model=model)
+print(report.total_vehicles)
+```
+
+## Running the REST API Backend
+
+```bash
+python -m its_package.api
+# Server listens on http://0.0.0.0:8000 (Swagger docs at /docs)
+```
+
+In the web UI header, click **Mode: Demo Simulator**, switch to **Python REST API**, and click **Test /api/v1/health**.
+
+## Running Tests
+
+```bash
+pytest -v
+```
+
+## Frontend Local Development & GitHub Pages
 
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-
-To build for production:
-
-```bash
-cd frontend
-npm run build
-```
-
-## GitHub Pages Deployment
 
 The workflow at `.github/workflows/deploy-pages.yml` automatically builds `frontend/` and publishes `frontend/dist` to GitHub Pages on pushes to `main`.
 

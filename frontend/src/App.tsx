@@ -64,6 +64,7 @@ export const App: React.FC = () => {
       ...prev,
       rois: [...prev.rois, newRoi],
     }));
+    setRunError(null);
     setActiveTool('traffic-count');
   };
 

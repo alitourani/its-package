@@ -10,6 +10,7 @@ export interface VideoSource {
   /** File metadata when type === 'upload' */
   fileName?: string;
   fileSizeBytes?: number;
+  file?: File;
 }
 
 export interface Point2D {
