@@ -7,22 +7,22 @@ export interface YouTubePreset {
 export const YOUTUBE_PRESETS: YouTubePreset[] = [
   {
     id: 'eO19UTm93GQ',
-    label: 'Preset 1 · Highway Traffic',
+    label: 'Preset 1',
     url: 'https://www.youtube.com/watch?v=eO19UTm93GQ',
   },
   {
     id: 'wqctLW0Hb_0',
-    label: 'Preset 2 · Roadway Stream',
+    label: 'Preset 2',
     url: 'https://youtu.be/wqctLW0Hb_0?si=C-yZ91OyXWHIuQgR',
   },
   {
     id: 'KBsqQez-O4w',
-    label: 'Preset 3 · Urban Intersection',
+    label: 'Preset 3',
     url: 'https://youtu.be/KBsqQez-O4w?si=gPE1pC2qrK8Z1P12',
   },
   {
     id: 'MNn9qKG2UFI',
-    label: 'Preset 4 · Multi-Lane Flow',
+    label: 'Preset 4',
     url: 'https://youtu.be/MNn9qKG2UFI?si=88HYfoKv_dTq3kw2',
   },
 ];

@@ -10,7 +10,7 @@
   --text-primary: #2f353d;
   --text-secondary: #434a54;
   --text-muted: #555c68;
-  --bg-section-frame: #f2f4f6;
+  --bg-section-frame: #dfe3e8;
 
   /* Primary Accent — Orange */
   --color-primary: #ff6b00;
@@ -153,9 +153,9 @@ textarea {
 
 .section-frame {
   background-color: var(--bg-section-frame);
-  border: 1px solid var(--border-light);
-  border-radius: 18px;
-  padding: 16px;
+  border: 1px solid #cdd3dc;
+  border-radius: 16px;
+  padding: 8px;
 }
 
 .section-card {
@@ -569,6 +569,41 @@ textarea {
   border-color: var(--color-secondary-strong);
   color: var(--color-secondary-text);
   font-weight: 700;
+}
+
+/* Radio Group */
+.radio-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.radio-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-medium);
+  background-color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.radio-option.selected {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary-soft);
+  color: var(--text-strong);
+  font-weight: 700;
+}
+
+.radio-option input[type='radio'] {
+  accent-color: var(--color-primary);
+  margin: 0;
+  cursor: pointer;
 }
 
 /* KPI Grid & Report Table */

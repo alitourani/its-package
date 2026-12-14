@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Play, RotateCcw, Trash2 } from 'lucide-react';
 import type {
   RoiDirection,
   RoiRegion,
@@ -31,8 +31,12 @@ const VEHICLE_CLASS_OPTIONS: { id: VehicleClass; label: string }[] = [
 const MODEL_OPTIONS: { id: YoloeModelVariant; label: string }[] = [
   { id: 'yoloe-2026-n', label: 'YOLOE 2026 Nano (Fastest)' },
   { id: 'yoloe-2026-s', label: 'YOLOE 2026 Small (Balanced)' },
-  { id: 'yoloe-2026-m', label: 'YOLOE 2026 Medium (Accurate)' },
-  { id: 'yoloe-2026-l', label: 'YOLOE 2026 Large (High Precision)' },
+];
+
+const STRIDE_OPTIONS: { value: 1 | 2 | 5; label: string }[] = [
+  { value: 1, label: '1x (per frame)' },
+  { value: 2, label: '2x' },
+  { value: 5, label: '5x' },
 ];
 
 export const TrafficCountConfigPanel: React.FC<TrafficCountConfigPanelProps> = ({
@@ -65,24 +69,6 @@ export const TrafficCountConfigPanel: React.FC<TrafficCountConfigPanelProps> = (
       ...config,
       rois: config.rois.filter((r) => r.id !== id),
     });
-  };
-
-  const addPresetLine = () => {
-    const index = config.rois.length + 1;
-    const y = Math.min(0.8, 0.35 + (index % 3) * 0.15);
-    const newRoi: RoiRegion = {
-      id: `roi-${Date.now()}`,
-      name: `Gate Line ${index}`,
-      kind: 'line',
-      points: [
-        { x: 0.2, y },
-        { x: 0.8, y },
-      ],
-      direction: 'bidirectional',
-      color: '#ff6b00',
-      enabled: true,
-    };
-    onChange({ ...config, rois: [...config.rois, newRoi] });
   };
 
   return (
@@ -157,24 +143,29 @@ export const TrafficCountConfigPanel: React.FC<TrafficCountConfigPanelProps> = (
           </div>
 
           <div>
-            <label className="field-label" htmlFor="frame-stride">
+            <span className="field-label" id="frame-stride-label">
               Frame Sampling Stride
-            </label>
-            <select
-              id="frame-stride"
-              className="select-input"
-              value={config.frameStride}
-              onChange={(e) =>
-                onChange({
-                  ...config,
-                  frameStride: Number(e.target.value) as 1 | 2 | 5,
-                })
-              }
-            >
-              <option value={1}>Process Every Frame (1x — Highest Accuracy)</option>
-              <option value={2}>Process Every 2nd Frame (2x Speed)</option>
-              <option value={5}>Process Every 5th Frame (5x Speed)</option>
-            </select>
+            </span>
+            <div className="radio-group" role="radiogroup" aria-labelledby="frame-stride-label">
+              {STRIDE_OPTIONS.map((opt) => {
+                const selected = config.frameStride === opt.value;
+                return (
+                  <label
+                    key={opt.value}
+                    className={`radio-option ${selected ? 'selected' : ''}`}
+                  >
+                    <input
+                      type="radio"
+                      name="frame-stride"
+                      value={opt.value}
+                      checked={selected}
+                      onChange={() => onChange({ ...config, frameStride: opt.value })}
+                    />
+                    <span>{opt.label}</span>
+                  </label>
+                );
+              })}
+            </div>
           </div>
 
           <div>
@@ -198,14 +189,11 @@ export const TrafficCountConfigPanel: React.FC<TrafficCountConfigPanelProps> = (
         </div>
       </div>
 
-      {/* Right: Region of Interest (ROI) Configuration */}
+      {/* Right: Polygon Region of Interest (ROI) Configuration */}
       <div className="subpanel col-span-6">
         <h3 className="subpanel-title">
-          <span>Region of Interest (ROI) &amp; Counting Gates</span>
-          <button type="button" className="btn btn-outline btn-sm" onClick={addPresetLine}>
-            <Plus size={14} />
-            Add Preset Line
-          </button>
+          <span>Polygon Regions of Interest (ROI)</span>
+          <span className="badge badge-grey">{config.rois.length} zone(s)</span>
         </h3>
 
         <p
@@ -216,8 +204,8 @@ export const TrafficCountConfigPanel: React.FC<TrafficCountConfigPanelProps> = (
             color: 'var(--text-muted)',
           }}
         >
-          Draw counting lines or polygon zones directly on the video player above, or manage
-          configured ROI coordinates and flow directions below.
+          Click <strong>+ Draw Polygon ROI</strong> below the video player to mark roadway zones,
+          then manage names and flow directions here.
         </p>
 
         {config.rois.length === 0 ? (
@@ -232,8 +220,8 @@ export const TrafficCountConfigPanel: React.FC<TrafficCountConfigPanelProps> = (
               backgroundColor: '#ffffff',
             }}
           >
-            No custom ROIs configured. Analysis will count across the full video frame, or click
-            <strong> + Draw Counting Line </strong> above the video.
+            No polygon ROIs configured yet. Analysis will count across the full video frame, or
+            click <strong>+ Draw Polygon ROI</strong> under the video player.
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 280, overflowY: 'auto' }}>

@@ -4,18 +4,16 @@ import { ReportSection } from './components/ReportSection';
 import { ToolsSection } from './components/ToolsSection';
 import { VideoPlayerSection } from './components/VideoPlayerSection';
 import { runTrafficCountPipeline } from './services/apiClient';
-import { YOUTUBE_PRESETS } from './utils/youtube';
 import type {
   BackendConnectionConfig,
-  LicensePlateConfig,
   Point2D,
   RoiRegion,
   ToolId,
   ToolReport,
   TrafficCountConfig,
-  VehicleTrackingConfig,
   VideoSource,
 } from './types/its';
+import { YOUTUBE_PRESETS } from './utils/youtube';
 
 const DEFAULT_TRAFFIC_CONFIG: TrafficCountConfig = {
   modelVariant: 'yoloe-2026-s',
@@ -23,36 +21,7 @@ const DEFAULT_TRAFFIC_CONFIG: TrafficCountConfig = {
   iouThreshold: 0.5,
   frameStride: 1,
   targetClasses: ['car', 'truck', 'bus', 'motorcycle'],
-  rois: [
-    {
-      id: 'roi-default-line',
-      name: 'Main Highway Gate',
-      kind: 'line',
-      points: [
-        { x: 0.48, y: 0.16 },
-        { x: 0.48, y: 0.84 },
-      ],
-      direction: 'bidirectional',
-      color: '#ff6b00',
-      enabled: true,
-    },
-  ],
-};
-
-const DEFAULT_TRACKING_CONFIG: VehicleTrackingConfig = {
-  trackerAlgorithm: 'bytetrack',
-  maxAgeFrames: 30,
-  minHits: 3,
-  drawTrajectories: true,
-  estimateSpeedKmh: false,
-};
-
-const DEFAULT_PLATE_CONFIG: LicensePlateConfig = {
-  detectorModel: 'yoloe-2026-lp-s',
-  ocrEngine: 'paddleocr',
-  regionFormat: 'international',
-  minPlateConfidence: 0.55,
-  blurPlatesInOutput: false,
+  rois: [],
 };
 
 export const App: React.FC = () => {
@@ -72,10 +41,6 @@ export const App: React.FC = () => {
 
   const [trafficConfig, setTrafficConfig] =
     useState<TrafficCountConfig>(DEFAULT_TRAFFIC_CONFIG);
-  const [trackingConfig, setTrackingConfig] =
-    useState<VehicleTrackingConfig>(DEFAULT_TRACKING_CONFIG);
-  const [plateConfig, setPlateConfig] =
-    useState<LicensePlateConfig>(DEFAULT_PLATE_CONFIG);
 
   const [isRunning, setIsRunning] = useState(false);
   const [progressPct, setProgressPct] = useState(0);
@@ -84,15 +49,15 @@ export const App: React.FC = () => {
   const [reports, setReports] = useState<ToolReport[]>([]);
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
 
-  const handleCreateRoi = (kind: 'line' | 'polygon', points: Point2D[]) => {
+  const handleCreateRoi = (points: Point2D[]) => {
     const idx = trafficConfig.rois.length + 1;
     const newRoi: RoiRegion = {
       id: `roi-${Date.now()}`,
-      name: kind === 'line' ? `Counting Line ${idx}` : `ROI Zone ${idx}`,
-      kind,
+      name: `ROI Zone ${idx}`,
+      kind: 'polygon',
       points,
       direction: 'bidirectional',
-      color: kind === 'line' ? '#ff6b00' : '#65a30d',
+      color: '#65a30d',
       enabled: true,
     };
     setTrafficConfig((prev) => ({
@@ -158,17 +123,13 @@ export const App: React.FC = () => {
             />
           </div>
 
-          {/* Section 2: Tabbed Processing Tools & Configurations */}
+          {/* Section 2: Tabbed Tools & Configuration */}
           <div className="section-frame">
             <ToolsSection
               activeTool={activeTool}
               onSelectTool={setActiveTool}
               trafficConfig={trafficConfig}
               onChangeTrafficConfig={setTrafficConfig}
-              trackingConfig={trackingConfig}
-              onChangeTrackingConfig={setTrackingConfig}
-              plateConfig={plateConfig}
-              onChangePlateConfig={setPlateConfig}
               onRunTrafficCount={handleRunTrafficCount}
               onResetTrafficConfig={() => setTrafficConfig(DEFAULT_TRAFFIC_CONFIG)}
               isRunning={isRunning}

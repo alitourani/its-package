@@ -24,7 +24,7 @@ interface VideoPlayerSectionProps {
   source: VideoSource | null;
   onSelectSource: (next: VideoSource) => void;
   rois: RoiRegion[];
-  onCreateRoi: (kind: 'line' | 'polygon', points: Point2D[]) => void;
+  onCreateRoi: (points: Point2D[]) => void;
 }
 
 export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
@@ -90,8 +90,8 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
     });
   };
 
-  const handleStartDraw = (mode: 'line' | 'polygon') => {
-    setDrawMode(mode);
+  const handleStartDraw = () => {
+    setDrawMode('polygon');
     setDraftPoints([]);
     setShowRois(true);
   };
@@ -102,18 +102,6 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
   };
 
   const handleAddDraftPoint = (pt: Point2D) => {
-    if (drawMode === 'line') {
-      const next = [...draftPoints, pt];
-      if (next.length >= 2) {
-        onCreateRoi('line', next.slice(0, 2));
-        setDrawMode('none');
-        setDraftPoints([]);
-      } else {
-        setDraftPoints(next);
-      }
-      return;
-    }
-
     if (drawMode === 'polygon') {
       setDraftPoints((prev) => [...prev, pt]);
     }
@@ -121,7 +109,7 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
 
   const handleFinishPolygon = () => {
     if (draftPoints.length < 3) return;
-    onCreateRoi('polygon', draftPoints);
+    onCreateRoi(draftPoints);
     setDrawMode('none');
     setDraftPoints([]);
   };
@@ -133,7 +121,7 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
           <span className="section-index">1</span>
           <div>
             <h2 id="section-player-title" className="section-title">
-              Roadway Video Player &amp; Source
+              Video Source
             </h2>
             <p className="section-desc">
               Play a roadway YouTube stream (or pick a preset below), or upload a local traffic video file.
@@ -299,7 +287,7 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
             />
           )}
 
-          {/* Interactive ROI Overlay */}
+          {/* Interactive Polygon ROI Overlay */}
           <RoiOverlay
             rois={rois}
             visible={showRois}
@@ -327,42 +315,28 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
             </span>
 
             {drawMode === 'none' ? (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  onClick={() => handleStartDraw('line')}
-                >
-                  <PenTool size={14} />
-                  + Draw Counting Line
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  onClick={() => handleStartDraw('polygon')}
-                >
-                  <PenTool size={14} />
-                  + Draw Polygon ROI
-                </button>
-              </>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={handleStartDraw}
+              >
+                <PenTool size={14} />
+                + Draw Polygon ROI
+              </button>
             ) : (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span className="badge badge-orange">
-                  {drawMode === 'line'
-                    ? `Click 2 points on the video (${draftPoints.length}/2)`
-                    : `Click 3+ vertices on the video (${draftPoints.length} pts)`}
+                  Click 3+ vertices on the video ({draftPoints.length} pts)
                 </span>
-                {drawMode === 'polygon' && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={draftPoints.length < 3}
-                    onClick={handleFinishPolygon}
-                  >
-                    <Check size={14} />
-                    Finish Polygon
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={draftPoints.length < 3}
+                  onClick={handleFinishPolygon}
+                >
+                  <Check size={14} />
+                  Finish Polygon
+                </button>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"

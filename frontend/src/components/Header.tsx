@@ -56,7 +56,7 @@ export const Header: React.FC<HeaderProps> = ({ backend, onChangeBackend }) => {
             title="Open alitourani/its-package on GitHub"
           >
             <Github size={14} />
-            Frontend v0.1 (GitHub)
+            ITS-Package 0.1
             <ExternalLink size={13} />
           </a>
 

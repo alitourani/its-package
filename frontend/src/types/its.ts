@@ -19,7 +19,7 @@ export interface Point2D {
   y: number;
 }
 
-export type RoiKind = 'line' | 'polygon';
+export type RoiKind = 'polygon';
 export type RoiDirection = 'inbound' | 'outbound' | 'bidirectional';
 
 export interface RoiRegion {
@@ -40,11 +40,7 @@ export type VehicleClass =
   | 'bicycle'
   | 'pedestrian';
 
-export type YoloeModelVariant =
-  | 'yoloe-2026-n'
-  | 'yoloe-2026-s'
-  | 'yoloe-2026-m'
-  | 'yoloe-2026-l';
+export type YoloeModelVariant = 'yoloe-2026-n' | 'yoloe-2026-s';
 
 export type ToolId = 'traffic-count' | 'vehicle-tracking' | 'license-plate';
 

@@ -111,8 +111,6 @@ export async function simulateTrafficCountReport(
   const fpsByVariant: Record<TrafficCountConfig['modelVariant'], number> = {
     'yoloe-2026-n': 64.2,
     'yoloe-2026-s': 48.5,
-    'yoloe-2026-m': 33.8,
-    'yoloe-2026-l': 21.4,
   };
 
   return {
