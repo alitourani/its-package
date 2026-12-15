@@ -89,10 +89,7 @@ class ToolReport(CamelModel):
     source_type: Literal["upload", "mp4-link", "preset"]
     execution_mode: Literal["rest-api", "standalone"] = "rest-api"
     model_name: str
-    processing_duration_sec: float
-    avg_fps: float
-    total_vehicles: int
-    peak_flow_per_min: int
+    processed_video_url: str | None = None
     class_breakdown: list[ClassCountBreakdown]
     roi_breakdown: list[RoiCountBreakdown]
     notes: str | None = None

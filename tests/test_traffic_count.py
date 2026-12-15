@@ -119,7 +119,6 @@ def test_count_vehicles_filters_classes_and_counts_unique_tracks_in_roi() -> Non
 
     assert report is not None
     assert model.configured_classes == ["car", "truck", "bus"]
-    assert report.total_vehicles == 2
     counts_by_class = {row.vehicle_class: row.total for row in report.class_breakdown}
     assert counts_by_class == {"car": 1, "truck": 1, "bus": 0}
     assert report.roi_breakdown[0].total == 2

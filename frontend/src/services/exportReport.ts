@@ -52,9 +52,6 @@ export function formatReportAsMarkdown(report: ToolReport): string {
     `- **Video Source:** ${report.sourceLabel} (${report.sourceType})`,
     `- **Model:** ${report.modelName}`,
     `- **Execution Mode:** ${report.executionMode}`,
-    `- **Total Vehicles:** ${report.totalVehicles}`,
-    `- **Peak Flow:** ${report.peakFlowPerMin} veh/min`,
-    `- **Average FPS:** ${report.avgFps}`,
     '',
     '## Vehicle Class Breakdown',
     '| Class | Inbound | Outbound | Total | Avg Confidence |',
@@ -72,4 +69,14 @@ export function formatReportAsMarkdown(report: ToolReport): string {
 export function exportReportAsMarkdown(report: ToolReport): void {
   const filename = `its-report-${report.toolId}-${report.id}.md`;
   triggerDownload(filename, formatReportAsMarkdown(report), 'text/markdown;charset=utf-8');
+}
+
+export function downloadProcessedVideo(report: ToolReport): void {
+  if (!report.processedVideoUrl) return;
+  const anchor = document.createElement('a');
+  anchor.href = report.processedVideoUrl;
+  anchor.download = `processed-${report.toolId}-${report.id}.mp4`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
 }

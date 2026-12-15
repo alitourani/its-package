@@ -94,12 +94,11 @@ export interface ToolReport {
   createdAt: string;
   sourceLabel: string;
   sourceType: VideoSourceType;
+  sourceUrl?: string;
+  processedVideoUrl?: string;
   executionMode: 'rest-api' | 'demo-simulator';
   modelName: string;
-  processingDurationSec: number;
-  avgFps: number;
-  totalVehicles: number;
-  peakFlowPerMin: number;
+  rois?: RoiRegion[];
   classBreakdown: ClassCountBreakdown[];
   roiBreakdown: RoiCountBreakdown[];
   notes?: string;

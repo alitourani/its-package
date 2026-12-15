@@ -91,11 +91,11 @@ def test_traffic_count_without_roi_returns_roi_required_error() -> None:
     assert "ROI" in body["detail"]
 
 
-def test_resolve_repo_preset_mp4_and_run_pipeline() -> None:
+def test_resolve_repo_preset_mp4_and_run_pipeline(tmp_path: Path) -> None:
     resolved = resolve_video_source("videos/vid01.mp4")
     assert Path(resolved).exists()
 
-    app = create_app(model_getter=StubApiModel, max_frames=2)
+    app = create_app(model_getter=StubApiModel, max_frames=2, output_dir=tmp_path)
     client = TestClient(app)
     resp = client.post(
         "/api/v1/pipelines/traffic-count",
@@ -130,7 +130,13 @@ def test_resolve_repo_preset_mp4_and_run_pipeline() -> None:
     assert resp.status_code == 200
     body = resp.json()
     assert body["sourceType"] == "preset"
-    assert body["totalVehicles"] == 1
+    assert body["roiBreakdown"][0]["total"] == 1
+    assert body["processedVideoUrl"].endswith(f"/api/v1/outputs/{body['id']}/video")
+
+    video_resp = client.get(f"/api/v1/outputs/{body['id']}/video")
+    assert video_resp.status_code == 200
+    assert video_resp.headers["content-type"] == "video/mp4"
+    assert len(video_resp.content) > 100
 
 
 def test_traffic_count_upload_with_roi(tmp_path: Path) -> None:
@@ -173,5 +179,6 @@ def test_traffic_count_upload_with_roi(tmp_path: Path) -> None:
     assert resp.status_code == 200
     report = resp.json()
     assert report["executionMode"] == "rest-api"
-    assert report["totalVehicles"] == 1
+    assert report["roiBreakdown"][0]["total"] == 1
     assert report["roiBreakdown"][0]["roiName"] == "Zone 1"
+    assert report["processedVideoUrl"].endswith(f"/api/v1/outputs/{report['id']}/video")

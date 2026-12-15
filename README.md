@@ -63,7 +63,7 @@ config = TrafficCountConfig(
 
 # Raises RoiRequiredError if no enabled polygon ROI is defined (or returns None with raise_on_missing_roi=False)
 report = count_vehicles_in_roi("videos/vid01.mp4", config, model=model)
-print(report.total_vehicles)
+print(report.roi_breakdown)
 ```
 
 ## Running the REST API Backend

@@ -25,8 +25,8 @@ from its_package.schemas import (
     RoiRegion,
     ToolReport,
     TrafficCountConfig,
-    VehicleClass,
 )
+from its_package.video.annotator import ProcessedMp4Writer, draw_annotations_on_frame
 from its_package.video.source import iter_video_frames, resolve_video_source
 
 FrameIterator = Iterable[tuple[int, Any, int, int, float]]
@@ -123,18 +123,22 @@ def count_vehicles_in_roi(
     frame_iterator: FrameIterator | None = None,
     max_frames: int | None = None,
     raise_on_missing_roi: bool = True,
+    output_video_path: str | Path | None = None,
+    report_id: str | None = None,
+    processed_video_url: str | None = None,
 ) -> ToolReport | None:
     """Count vehicles entering enabled polygon ROIs using YOLOE 2026.
 
     If no enabled polygon ROI (>= 3 points) is defined:
     - raises ``RoiRequiredError`` when ``raise_on_missing_roi=True`` (default), or
     - returns ``None`` when ``raise_on_missing_roi=False``.
+
+    When ``output_video_path`` is provided, writes an annotated MP4 video containing
+    the polygon ROIs and YOLO bounding boxes + labels.
     """
     valid_rois = validate_rois(config.rois, raise_on_missing=raise_on_missing_roi)
     if valid_rois is None:
         return None
-
-    t0 = time.perf_counter()
 
     active_model = model or initialize_yoloe_model(
         config.model_variant,
@@ -152,7 +156,6 @@ def count_vehicles_in_roi(
             max_frames=max_frames,
         )
 
-    # Track unique vehicle crossings per ROI so tracked objects are not double-counted
     counted_keys_per_roi: dict[str, set[str]] = defaultdict(set)
     track_last_y: dict[str, float] = {}
 
@@ -164,58 +167,70 @@ def count_vehicles_in_roi(
     roi_outbound: dict[str, int] = defaultdict(int)
 
     processed_frames = 0
-    video_fps = 30.0
     scaled_polygons: dict[str, list[tuple[float, float]]] = {}
+    writer: ProcessedMp4Writer | None = None
 
-    for frame_idx, frame, width, height, fps in frames:
-        processed_frames += 1
-        video_fps = fps or video_fps
+    try:
+        for frame_idx, frame, width, height, fps in frames:
+            processed_frames += 1
 
-        if not scaled_polygons:
-            for roi in valid_rois:
-                scaled_polygons[roi.id] = scale_polygon_to_frame(roi.points, width, height)
+            if not scaled_polygons:
+                for roi in valid_rois:
+                    scaled_polygons[roi.id] = scale_polygon_to_frame(roi.points, width, height)
 
-        raw_detections = _run_model_on_frame(
-            active_model,
-            frame,
-            conf=config.confidence_threshold,
-            iou=config.iou_threshold,
-        )
-        filtered = filter_detections_by_classes(raw_detections, allowed_classes)
-
-        for det_idx, det in enumerate(filtered):
-            x1, y1, x2, y2 = det["bbox_xyxy"]
-            anchor_x = (x1 + x2) / 2.0
-            anchor_y = y2 - 0.15 * max(0.0, y2 - y1)
-
-            track_id = det.get("track_id")
-            track_key = (
-                f"track-{track_id}"
-                if track_id is not None
-                else f"frame-{frame_idx}-det-{det_idx}"
+            raw_detections = _run_model_on_frame(
+                active_model,
+                frame,
+                conf=config.confidence_threshold,
+                iou=config.iou_threshold,
             )
-            prev_y = track_last_y.get(track_key)
-            track_last_y[track_key] = anchor_y
+            filtered = filter_detections_by_classes(raw_detections, allowed_classes)
 
-            cls_name = str(det["class_name"]).lower()
-            conf_val = float(det["confidence"])
+            if output_video_path is not None and hasattr(frame, "shape"):
+                if writer is None:
+                    out_fps = max(1.0, (fps or 30.0) / max(1, config.frame_stride))
+                    writer = ProcessedMp4Writer(output_video_path, width, height, out_fps)
+                annotated = draw_annotations_on_frame(
+                    frame,
+                    valid_rois,
+                    scaled_polygons,
+                    filtered,
+                )
+                writer.write(annotated)
 
-            for roi in valid_rois:
-                if track_key in counted_keys_per_roi[roi.id]:
-                    continue
-                if point_in_polygon(anchor_x, anchor_y, scaled_polygons[roi.id]):
-                    counted_keys_per_roi[roi.id].add(track_key)
-                    direction = _infer_direction(roi, prev_y, anchor_y)
-                    if direction == "inbound":
-                        roi_inbound[roi.id] += 1
-                        class_inbound[cls_name] += 1
-                    else:
-                        roi_outbound[roi.id] += 1
-                        class_outbound[cls_name] += 1
-                    class_confidences[cls_name].append(conf_val)
+            for det_idx, det in enumerate(filtered):
+                x1, y1, x2, y2 = det["bbox_xyxy"]
+                anchor_x = (x1 + x2) / 2.0
+                anchor_y = y2 - 0.15 * max(0.0, y2 - y1)
 
-    duration_sec = max(0.01, time.perf_counter() - t0)
-    avg_fps = processed_frames / duration_sec if processed_frames > 0 else 0.0
+                track_id = det.get("track_id")
+                track_key = (
+                    f"track-{track_id}"
+                    if track_id is not None
+                    else f"frame-{frame_idx}-det-{det_idx}"
+                )
+                prev_y = track_last_y.get(track_key)
+                track_last_y[track_key] = anchor_y
+
+                cls_name = str(det["class_name"]).lower()
+                conf_val = float(det["confidence"])
+
+                for roi in valid_rois:
+                    if track_key in counted_keys_per_roi[roi.id]:
+                        continue
+                    if point_in_polygon(anchor_x, anchor_y, scaled_polygons[roi.id]):
+                        counted_keys_per_roi[roi.id].add(track_key)
+                        direction = _infer_direction(roi, prev_y, anchor_y)
+                        if direction == "inbound":
+                            roi_inbound[roi.id] += 1
+                            class_inbound[cls_name] += 1
+                        else:
+                            roi_outbound[roi.id] += 1
+                            class_outbound[cls_name] += 1
+                        class_confidences[cls_name].append(conf_val)
+    finally:
+        if writer is not None:
+            writer.close()
 
     class_breakdown: list[ClassCountBreakdown] = []
     for cls_name in allowed_classes:
@@ -247,15 +262,8 @@ def count_vehicles_in_roi(
         for roi in valid_rois
     ]
 
-    total_vehicles = sum(item.total for item in roi_breakdown)
-    video_minutes = max(
-        1 / 60,
-        (processed_frames * config.frame_stride) / max(1.0, video_fps) / 60.0,
-    )
-    peak_flow_per_min = round(total_vehicles / video_minutes)
-
     return ToolReport(
-        id=f"rpt-{int(time.time() * 1000)}",
+        id=report_id or f"rpt-{int(time.time() * 1000)}",
         tool_id="traffic-count",
         tool_name="Traffic Count",
         created_at=datetime.now(timezone.utc).isoformat(),
@@ -263,10 +271,7 @@ def count_vehicles_in_roi(
         source_type=source_type,
         execution_mode=execution_mode,
         model_name=config.model_variant.upper(),
-        processing_duration_sec=round(duration_sec, 2),
-        avg_fps=round(avg_fps, 1),
-        total_vehicles=total_vehicles,
-        peak_flow_per_min=peak_flow_per_min,
+        processed_video_url=processed_video_url,
         class_breakdown=class_breakdown,
         roi_breakdown=roi_breakdown,
         notes=(

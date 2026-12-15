@@ -6,15 +6,18 @@ import {
   FileJson,
   FileSpreadsheet,
   FileText,
+  Film,
   Trash2,
 } from 'lucide-react';
 import {
+  downloadProcessedVideo,
   exportReportAsCsv,
   exportReportAsJson,
   exportReportAsMarkdown,
   formatReportAsMarkdown,
 } from '../services/exportReport';
 import type { ToolReport } from '../types/its';
+import { RoiOverlay } from './RoiOverlay';
 
 interface ReportSectionProps {
   reports: ToolReport[];
@@ -51,6 +54,8 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
     ? Math.max(1, ...activeReport.classBreakdown.map((c) => c.total))
     : 1;
 
+  const videoPlayerSrc = activeReport?.processedVideoUrl || activeReport?.sourceUrl;
+
   return (
     <section className="section-card" aria-labelledby="section-report-title">
       <div className="section-header">
@@ -58,50 +63,13 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
           <span className="section-index">3</span>
           <div>
             <h2 id="section-report-title" className="section-title">
-              Pipeline Output &amp; Export Reports
+              Pipeline Output
             </h2>
             <p className="section-desc">
-              Review structured results for each tool run and export to JSON, CSV, or Markdown.
+              Inspect the processed YOLO output video, directional class distributions, and ROI counts.
             </p>
           </div>
         </div>
-
-        {activeReport && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              onClick={() => exportReportAsJson(activeReport)}
-            >
-              <FileJson size={14} />
-              Export JSON
-            </button>
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              onClick={() => exportReportAsCsv(activeReport)}
-            >
-              <FileSpreadsheet size={14} />
-              Export CSV
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => exportReportAsMarkdown(activeReport)}
-            >
-              <FileText size={14} />
-              Export MD
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={handleCopyMarkdown}
-            >
-              {copied ? <Check size={14} /> : <ClipboardCopy size={14} />}
-              {copied ? 'Copied' : 'Copy'}
-            </button>
-          </div>
-        )}
       </div>
 
       <div className="section-body">
@@ -124,7 +92,7 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
                 color: 'var(--text-strong)',
               }}
             >
-              No Analysis Reports Yet
+              No Pipeline Output Yet
             </div>
             <p
               style={{
@@ -135,8 +103,9 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
                 color: 'var(--text-muted)',
               }}
             >
-              Load a roadway video in Section 1 and click <strong>Run Traffic Count</strong> in
-              Section 2 to generate structured analytics and exportable reports.
+              Load a roadway video in Section 1, draw a polygon ROI, and click{' '}
+              <strong>Run Traffic Count</strong> in Section 2 to inspect the processed video and
+              output report.
             </p>
           </div>
         ) : (
@@ -216,38 +185,73 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
                   : 'Client Demo Simulator'}
               </div>
               <span className="badge badge-lime">
-                Processed in {activeReport.processingDurationSec}s
+                {new Date(activeReport.createdAt).toLocaleString()}
               </span>
             </div>
 
-            {/* KPI Cards */}
-            <div className="kpi-grid">
-              <div className="kpi-card" style={{ borderTop: '3px solid var(--color-primary)' }}>
-                <div className="kpi-label">Total Vehicles Counted</div>
-                <div className="kpi-value">{activeReport.totalVehicles}</div>
-                <div className="kpi-meta">Across {activeReport.roiBreakdown.length} active ROI(s)</div>
-              </div>
-
-              <div className="kpi-card" style={{ borderTop: '3px solid var(--color-secondary)' }}>
-                <div className="kpi-label">Peak Flow Rate</div>
-                <div className="kpi-value">{activeReport.peakFlowPerMin}</div>
-                <div className="kpi-meta">Estimated vehicles / minute</div>
-              </div>
-
-              <div className="kpi-card" style={{ borderTop: '3px solid var(--text-secondary)' }}>
-                <div className="kpi-label">Inference Throughput</div>
-                <div className="kpi-value">{activeReport.avgFps}</div>
-                <div className="kpi-meta">Frames per second ({activeReport.modelName})</div>
-              </div>
-
-              <div className="kpi-card" style={{ borderTop: '3px solid var(--color-primary)' }}>
-                <div className="kpi-label">Dominant Class</div>
-                <div className="kpi-value" style={{ textTransform: 'capitalize', fontSize: 24 }}>
-                  {activeReport.classBreakdown[0]?.vehicleClass ?? '—'}
+            {/* Smaller Processed Video Player (Proof of YOLO Output) */}
+            <div className="processed-video-card">
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  marginBottom: 12,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: 14,
+                    fontWeight: 700,
+                    color: 'var(--text-strong)',
+                  }}
+                >
+                  <Film size={16} color="#ff6b00" />
+                  <span>Processed Output Video (YOLO Labels &amp; Bounding Boxes)</span>
                 </div>
-                <div className="kpi-meta">
-                  {activeReport.classBreakdown[0]?.total ?? 0} detections
-                </div>
+
+                {activeReport.processedVideoUrl ? (
+                  <span className="badge badge-lime">Annotated YOLO MP4 Ready</span>
+                ) : (
+                  <span className="badge badge-orange">
+                    Demo Preview (Connect REST API for rendered YOLO MP4)
+                  </span>
+                )}
+              </div>
+
+              <div className="processed-video-stage">
+                {videoPlayerSrc ? (
+                  <>
+                    <video
+                      key={videoPlayerSrc}
+                      src={videoPlayerSrc}
+                      controls
+                      playsInline
+                      className="video-element"
+                    />
+                    {!activeReport.processedVideoUrl && activeReport.rois && (
+                      <RoiOverlay
+                        rois={activeReport.rois}
+                        visible={true}
+                        drawMode="none"
+                        draftPoints={[]}
+                        onAddDraftPoint={() => {}}
+                      />
+                    )}
+                  </>
+                ) : (
+                  <div className="video-empty-state">
+                    <Film size={32} color="#ff6b00" strokeWidth={1.6} />
+                    <span style={{ fontSize: 13.5, fontWeight: 500 }}>
+                      Processed video stream unavailable for this run.
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -394,6 +398,56 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
                 {activeReport.notes}
               </p>
             )}
+
+            {/* Bottom Actions: Download Processed Video + Export & Copy */}
+            <div className="report-actions-bar">
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={!activeReport.processedVideoUrl}
+                title={
+                  activeReport.processedVideoUrl
+                    ? 'Download annotated YOLO output MP4'
+                    : 'Available when run via Python REST API backend'
+                }
+                onClick={() => downloadProcessedVideo(activeReport)}
+              >
+                <Download size={14} />
+                Download Processed Video
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => exportReportAsJson(activeReport)}
+              >
+                <FileJson size={14} />
+                Export JSON
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => exportReportAsCsv(activeReport)}
+              >
+                <FileSpreadsheet size={14} />
+                Export CSV
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => exportReportAsMarkdown(activeReport)}
+              >
+                <FileText size={14} />
+                Export MD
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={handleCopyMarkdown}
+              >
+                {copied ? <Check size={14} /> : <ClipboardCopy size={14} />}
+                {copied ? 'Copied' : 'Copy'}
+              </button>
+            </div>
           </div>
         )}
       </div>

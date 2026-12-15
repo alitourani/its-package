@@ -5,15 +5,17 @@ from __future__ import annotations
 import json
 import os
 import platform
+import re
 import shutil
 import tempfile
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
 
 from its_package.exceptions import (
@@ -38,6 +40,8 @@ from its_package.schemas import (
     YoloeModelVariant,
 )
 
+_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+
 
 class ModelInitRequest(CamelModel):
     model_variant: YoloeModelVariant = "yoloe-2026-s"
@@ -48,6 +52,7 @@ def create_app(
     *,
     model_getter: Callable[[str], Any] | None = None,
     max_frames: int | None = None,
+    output_dir: str | Path | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application."""
     app = FastAPI(
@@ -78,6 +83,12 @@ def create_app(
         if max_frames is not None
         else (int(env_max_frames) if env_max_frames else None)
     )
+    outputs_root = (
+        Path(output_dir)
+        if output_dir is not None
+        else Path(tempfile.gettempdir()) / "its_package_outputs"
+    )
+    outputs_root.mkdir(parents=True, exist_ok=True)
 
     @app.exception_handler(RoiRequiredError)
     async def handle_roi_required(_request: Any, exc: RoiRequiredError) -> JSONResponse:
@@ -123,8 +134,21 @@ def create_app(
             }
         )
 
+    @app.get("/api/v1/outputs/{report_id}/video")
+    def get_processed_video(report_id: str) -> FileResponse:
+        if not _SAFE_ID_RE.match(report_id):
+            raise HTTPException(status_code=400, detail="Invalid report ID.")
+        video_path = outputs_root / f"{report_id}.mp4"
+        if not video_path.exists():
+            raise HTTPException(status_code=404, detail="Processed video not found.")
+        return FileResponse(
+            path=video_path,
+            media_type="video/mp4",
+            filename=f"processed-{report_id}.mp4",
+        )
+
     @app.post("/api/v1/pipelines/traffic-count")
-    def run_traffic_count_json(req: TrafficCountRequest) -> JSONResponse:
+    def run_traffic_count_json(req: TrafficCountRequest, request: Request) -> JSONResponse:
         validate_rois(req.config.rois, raise_on_missing=True)
 
         source_ref = (
@@ -139,6 +163,9 @@ def create_app(
                 "use /api/v1/pipelines/traffic-count/upload."
             )
 
+        report_id = f"rpt-{int(time.time() * 1000)}"
+        out_path = outputs_root / f"{report_id}.mp4"
+
         model = resolve_model(req.config.model_variant)
         report = count_vehicles_in_roi(
             source_ref,
@@ -149,12 +176,18 @@ def create_app(
             model=model,
             max_frames=effective_max_frames,
             raise_on_missing_roi=True,
+            output_video_path=out_path,
+            report_id=report_id,
         )
         assert report is not None
+        if out_path.exists() and out_path.stat().st_size > 0:
+            base = str(request.base_url).rstrip("/")
+            report.processed_video_url = f"{base}/api/v1/outputs/{report_id}/video"
         return JSONResponse(content=report.model_dump(by_alias=True))
 
     @app.post("/api/v1/pipelines/traffic-count/upload")
     async def run_traffic_count_upload(
+        request: Request,
         file: UploadFile = File(...),
         config_json: str = Form(...),
         source_label: str | None = Form(None),
@@ -168,6 +201,9 @@ def create_app(
 
         suffix = Path(file.filename or "upload.mp4").suffix or ".mp4"
         tmp_path: Path | None = None
+        report_id = f"rpt-{int(time.time() * 1000)}"
+        out_path = outputs_root / f"{report_id}.mp4"
+
         try:
             with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
                 shutil.copyfileobj(file.file, tmp)
@@ -183,8 +219,13 @@ def create_app(
                 model=model,
                 max_frames=effective_max_frames,
                 raise_on_missing_roi=True,
+                output_video_path=out_path,
+                report_id=report_id,
             )
             assert report is not None
+            if out_path.exists() and out_path.stat().st_size > 0:
+                base = str(request.base_url).rstrip("/")
+                report.processed_video_url = f"{base}/api/v1/outputs/{report_id}/video"
             return JSONResponse(content=report.model_dump(by_alias=True))
         finally:
             await file.close()

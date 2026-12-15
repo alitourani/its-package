@@ -606,42 +606,36 @@ textarea {
   cursor: pointer;
 }
 
-/* KPI Grid & Report Table */
-.kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 16px;
-  margin-bottom: 22px;
-}
-
-.kpi-card {
+/* Processed Video Proof & Report Table */
+.processed-video-card {
   border: 1px solid var(--border-light);
   border-radius: var(--radius-md);
-  padding: 16px 18px;
-  background-color: #ffffff;
+  padding: 16px;
+  background-color: var(--bg-subtle);
+  margin-bottom: 20px;
 }
 
-.kpi-label {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+.processed-video-stage {
+  position: relative;
+  width: 100%;
+  max-width: 720px;
+  aspect-ratio: 16 / 9;
+  margin: 0 auto;
+  background-color: #16181c;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-medium);
 }
 
-.kpi-value {
-  margin-top: 6px;
-  font-size: 30px;
-  font-weight: 900;
-  color: var(--text-strong);
-  line-height: 1.1;
-}
-
-.kpi-meta {
-  margin-top: 6px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--text-secondary);
+.report-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-light);
 }
 
 .data-table-wrap {
