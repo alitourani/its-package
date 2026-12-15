@@ -1,4 +1,4 @@
-"""Video source resolution (local files & YouTube URLs) and frame iteration."""
+"""Video source resolution (local/repo MP4 files & direct MP4 URLs) and frame iteration."""
 
 from __future__ import annotations
 
@@ -9,49 +9,11 @@ from urllib.parse import urlparse
 
 from its_package.exceptions import VideoSourceError
 
-
-def is_youtube_url(url: str) -> bool:
-    """Return True if the URL points to YouTube."""
-    parsed = urlparse(url.strip())
-    host = parsed.hostname or ""
-    return host.replace("www.", "") in {"youtube.com", "m.youtube.com", "youtu.be", "youtube-nocookie.com"}
-
-
-def resolve_youtube_stream_url(youtube_url: str) -> str:
-    """Resolve a YouTube webpage URL to a direct OpenCV-readable media stream URL via yt-dlp."""
-    try:
-        import yt_dlp
-    except ImportError as exc:
-        raise VideoSourceError(
-            "yt-dlp is required to process YouTube URLs on the backend. "
-            "Install it with: pip install yt-dlp"
-        ) from exc
-
-    ydl_opts: dict[str, Any] = {
-        "format": "best[ext=mp4][vcodec!=none]/best[vcodec!=none]/best",
-        "quiet": True,
-        "no_warnings": True,
-        "noplaylist": True,
-    }
-    try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(youtube_url, download=False)
-            if not info:
-                raise VideoSourceError(f"Could not extract stream metadata for {youtube_url}")
-            stream_url = info.get("url")
-            if not stream_url and info.get("requested_formats"):
-                stream_url = info["requested_formats"][0].get("url")
-            if not stream_url:
-                raise VideoSourceError(f"No playable video stream URL found for {youtube_url}")
-            return str(stream_url)
-    except VideoSourceError:
-        raise
-    except Exception as exc:
-        raise VideoSourceError(f"Failed to resolve YouTube stream '{youtube_url}': {exc}") from exc
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def resolve_video_source(source: str | Path) -> str:
-    """Resolve a local video path, direct stream URL, or YouTube link for OpenCV."""
+    """Resolve a local/repo video path or direct MP4 HTTP(S) URL for OpenCV."""
     raw = str(source).strip()
     if not raw:
         raise VideoSourceError("Video source path or URL cannot be empty.")
@@ -60,13 +22,17 @@ def resolve_video_source(source: str | Path) -> str:
     if path_candidate.exists():
         return str(path_candidate)
 
+    # Allow repo-relative paths such as "videos/vid01.mp4" regardless of CWD
+    if not path_candidate.is_absolute():
+        repo_candidate = REPO_ROOT / raw.lstrip("/")
+        if repo_candidate.exists():
+            return str(repo_candidate)
+
     parsed = urlparse(raw)
     if parsed.scheme in {"http", "https"}:
-        if is_youtube_url(raw):
-            return resolve_youtube_stream_url(raw)
         return raw
 
-    raise VideoSourceError(f"Video source does not exist or is not a valid URL: {raw}")
+    raise VideoSourceError(f"Video source does not exist or is not a valid MP4 URL: {raw}")
 
 
 def iter_video_frames(
@@ -93,7 +59,7 @@ def iter_video_frames(
         fps = float(cap.get(cv2.CAP_PROP_FPS)) or 30.0
         total_reported = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
 
-        # Protect against infinite live streams when caller does not specify max_frames
+        # Guard against unbounded streams if frame count is unavailable
         effective_max = max_frames
         if effective_max is None and total_reported <= 0:
             effective_max = 300

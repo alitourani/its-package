@@ -8,16 +8,16 @@ import {
   PenTool,
   SlidersHorizontal,
   Upload,
+  Video,
   X,
-  Youtube,
 } from 'lucide-react';
 import type { Point2D, RoiRegion, VideoSource } from '../types/its';
 import {
-  buildYouTubeEmbedUrl,
-  extractYouTubeId,
-  YOUTUBE_PRESETS,
-  type YouTubePreset,
-} from '../utils/youtube';
+  getPresetPlayableUrl,
+  parseMp4Link,
+  VIDEO_PRESETS,
+  type VideoPreset,
+} from '../utils/videoPresets';
 import { RoiOverlay, type RoiDrawMode } from './RoiOverlay';
 
 interface VideoPlayerSectionProps {
@@ -34,11 +34,11 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
   onCreateRoi,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [sourceTab, setSourceTab] = useState<'youtube' | 'upload'>('youtube');
-  const [youtubeInput, setYoutubeInput] = useState(
-    source?.type === 'youtube' ? source.url : YOUTUBE_PRESETS[0].url
+  const [sourceTab, setSourceTab] = useState<'mp4-link' | 'upload'>('mp4-link');
+  const [mp4Input, setMp4Input] = useState(
+    source?.repoPath || source?.url || VIDEO_PRESETS[0].repoPath
   );
-  const [youtubeError, setYoutubeError] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [showRois, setShowRois] = useState(true);
   const [drawMode, setDrawMode] = useState<RoiDrawMode>('none');
   const [draftPoints, setDraftPoints] = useState<Point2D[]>([]);
@@ -51,7 +51,7 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
     }
     const objectUrl = URL.createObjectURL(file);
     setSourceTab('upload');
-    setYoutubeError(null);
+    setLinkError(null);
     onSelectSource({
       type: 'upload',
       label: file.name,
@@ -62,32 +62,36 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
     });
   };
 
-  const handleLoadYouTube = (e: React.FormEvent) => {
+  const handleLoadMp4Link = (e: React.FormEvent) => {
     e.preventDefault();
-    const id = extractYouTubeId(youtubeInput);
-    if (!id) {
-      setYoutubeError('Please enter a valid YouTube video URL or 11-character video ID.');
+    const parsed = parseMp4Link(mp4Input);
+    if (!parsed) {
+      setLinkError(
+        'Please enter a valid .mp4 URL (https://.../video.mp4) or repo path (e.g. videos/vid01.mp4).'
+      );
       return;
     }
-    setYoutubeError(null);
-    setSourceTab('youtube');
+    setLinkError(null);
+    setSourceTab('mp4-link');
     onSelectSource({
-      type: 'youtube',
-      label: `YouTube (${id})`,
-      url: youtubeInput.trim(),
-      youtubeId: id,
+      type: parsed.repoPath ? 'preset' : 'mp4-link',
+      label: parsed.label,
+      url: parsed.playableUrl,
+      repoPath: parsed.repoPath,
+      fileName: parsed.repoPath || parsed.label,
     });
   };
 
-  const handleSelectPreset = (preset: YouTubePreset) => {
-    setSourceTab('youtube');
-    setYoutubeInput(preset.url);
-    setYoutubeError(null);
+  const handleSelectPreset = (preset: VideoPreset) => {
+    setSourceTab('mp4-link');
+    setMp4Input(preset.repoPath);
+    setLinkError(null);
     onSelectSource({
-      type: 'youtube',
-      label: preset.label,
-      url: preset.url,
-      youtubeId: preset.id,
+      type: 'preset',
+      label: `${preset.label} (${preset.repoPath})`,
+      url: getPresetPlayableUrl(preset.repoPath),
+      repoPath: preset.repoPath,
+      fileName: preset.repoPath,
     });
   };
 
@@ -125,7 +129,7 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
               Video Source
             </h2>
             <p className="section-desc">
-              Play a roadway YouTube stream (or pick a preset below), or upload a local traffic video file.
+              Select a preset MP4 from the repository, enter a direct .mp4 video link, or upload a local MP4 file.
             </p>
           </div>
         </div>
@@ -145,12 +149,12 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
             <button
               type="button"
               role="tab"
-              aria-selected={sourceTab === 'youtube'}
-              className={`segment-btn ${sourceTab === 'youtube' ? 'active' : ''}`}
-              onClick={() => setSourceTab('youtube')}
+              aria-selected={sourceTab === 'mp4-link'}
+              className={`segment-btn ${sourceTab === 'mp4-link' ? 'active' : ''}`}
+              onClick={() => setSourceTab('mp4-link')}
             >
-              <Youtube size={15} />
-              YouTube Link
+              <Video size={15} />
+              MP4 Link / Presets
             </button>
             <button
               type="button"
@@ -164,19 +168,19 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
             </button>
           </div>
 
-          {sourceTab === 'youtube' && (
-            <form className="youtube-input-row" onSubmit={handleLoadYouTube}>
+          {sourceTab === 'mp4-link' && (
+            <form className="mp4-input-row" onSubmit={handleLoadMp4Link}>
               <input
                 type="text"
                 className="text-input"
-                placeholder="Paste YouTube URL (e.g. https://www.youtube.com/watch?v=...)"
-                value={youtubeInput}
-                onChange={(e) => setYoutubeInput(e.target.value)}
-                aria-label="YouTube video link"
+                placeholder="Enter .mp4 link (https://.../traffic.mp4 or videos/vid01.mp4)"
+                value={mp4Input}
+                onChange={(e) => setMp4Input(e.target.value)}
+                aria-label="MP4 video file link"
               />
               <button type="submit" className="btn btn-primary">
                 <Link2 size={15} />
-                Load Video
+                Load MP4
               </button>
             </form>
           )}
@@ -186,7 +190,7 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="video/*"
+                accept="video/mp4,video/*"
                 onChange={handleFileChange}
                 style={{ display: 'none' }}
               />
@@ -196,17 +200,17 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Upload size={15} />
-                Choose Video File
+                Choose MP4 File
               </button>
               <span style={{ fontSize: 12.5, color: 'var(--text-muted)', fontWeight: 400 }}>
-                Supports MP4, WebM, MOV (played locally in browser)
+                Supports MP4, WebM, MOV (played locally and uploadable to REST API)
               </span>
             </div>
           )}
         </div>
 
-        {/* YouTube Preset Roadway Clips */}
-        {sourceTab === 'youtube' && (
+        {/* Repository Roadway MP4 Presets */}
+        {sourceTab === 'mp4-link' && (
           <div
             style={{
               display: 'flex',
@@ -219,9 +223,8 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
             <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-secondary)' }}>
               Roadway Presets:
             </span>
-            {YOUTUBE_PRESETS.map((preset) => {
-              const isSelected =
-                source?.type === 'youtube' && source.youtubeId === preset.id;
+            {VIDEO_PRESETS.map((preset) => {
+              const isSelected = source?.repoPath === preset.repoPath;
               return (
                 <button
                   key={preset.id}
@@ -229,7 +232,7 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
                   className={`chip ${isSelected ? 'selected' : ''}`}
                   onClick={() => handleSelectPreset(preset)}
                 >
-                  <Youtube size={13} />
+                  <Video size={13} />
                   {preset.label}
                 </button>
               );
@@ -237,7 +240,7 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
           </div>
         )}
 
-        {youtubeError && (
+        {linkError && (
           <p
             role="alert"
             style={{
@@ -247,7 +250,7 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
               fontWeight: 500,
             }}
           >
-            {youtubeError}
+            {linkError}
           </p>
         )}
 
@@ -267,24 +270,19 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
                   color: 'var(--text-secondary)',
                 }}
               >
-                Select one of the YouTube roadway presets above, paste a custom YouTube URL, or
+                Select one of the repository MP4 presets above, paste a direct .mp4 file URL, or
                 upload a video file from your computer.
               </div>
             </div>
           )}
 
-          {source?.type === 'upload' && (
-            <video key={source.url} src={source.url} controls className="video-element" />
-          )}
-
-          {source?.type === 'youtube' && source.youtubeId && (
-            <iframe
-              key={source.youtubeId}
-              src={buildYouTubeEmbedUrl(source.youtubeId)}
-              title={`YouTube player ${source.youtubeId}`}
-              className="video-iframe"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
+          {source && (
+            <video
+              key={source.url}
+              src={source.url}
+              controls
+              playsInline
+              className="video-element"
             />
           )}
 

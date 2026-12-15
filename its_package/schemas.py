@@ -41,10 +41,9 @@ class RoiRegion(CamelModel):
 
 
 class VideoSourcePayload(CamelModel):
-    type: Literal["upload", "youtube"]
+    type: Literal["upload", "mp4-link", "preset"]
     label: str
     url: str | None = None
-    youtube_id: str | None = None
     file_name: str | None = None
 
 
@@ -87,7 +86,7 @@ class ToolReport(CamelModel):
     tool_name: str = "Traffic Count"
     created_at: str
     source_label: str
-    source_type: Literal["upload", "youtube"]
+    source_type: Literal["upload", "mp4-link", "preset"]
     execution_mode: Literal["rest-api", "standalone"] = "rest-api"
     model_name: str
     processing_duration_sec: float

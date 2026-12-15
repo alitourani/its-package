@@ -13,7 +13,7 @@ import type {
   TrafficCountConfig,
   VideoSource,
 } from './types/its';
-import { YOUTUBE_PRESETS } from './utils/youtube';
+import { getPresetPlayableUrl, VIDEO_PRESETS } from './utils/videoPresets';
 
 const DEFAULT_TRAFFIC_CONFIG: TrafficCountConfig = {
   modelVariant: 'yoloe-2026-s',
@@ -32,10 +32,11 @@ export const App: React.FC = () => {
   });
 
   const [source, setSource] = useState<VideoSource | null>({
-    type: 'youtube',
-    label: YOUTUBE_PRESETS[0].label,
-    url: YOUTUBE_PRESETS[0].url,
-    youtubeId: YOUTUBE_PRESETS[0].id,
+    type: 'preset',
+    label: `${VIDEO_PRESETS[0].label} (${VIDEO_PRESETS[0].repoPath})`,
+    url: getPresetPlayableUrl(VIDEO_PRESETS[0].repoPath),
+    repoPath: VIDEO_PRESETS[0].repoPath,
+    fileName: VIDEO_PRESETS[0].repoPath,
   });
   const [activeTool, setActiveTool] = useState<ToolId>('traffic-count');
 

@@ -6,6 +6,7 @@ import numpy as np
 from fastapi.testclient import TestClient
 
 from its_package.api.app import create_app
+from its_package.video.source import resolve_video_source
 
 
 class StubApiModel:
@@ -71,9 +72,10 @@ def test_traffic_count_without_roi_returns_roi_required_error() -> None:
         "/api/v1/pipelines/traffic-count",
         json={
             "source": {
-                "type": "youtube",
-                "label": "Preset 1",
-                "url": "https://www.youtube.com/watch?v=eO19UTm93GQ",
+                "type": "preset",
+                "label": "Preset 1 (videos/vid01.mp4)",
+                "url": "/videos/vid01.mp4",
+                "fileName": "videos/vid01.mp4",
             },
             "config": {
                 "modelVariant": "yoloe-2026-s",
@@ -87,6 +89,48 @@ def test_traffic_count_without_roi_returns_roi_required_error() -> None:
     assert body["error"] == "ROI_REQUIRED"
     assert body["result"] is None
     assert "ROI" in body["detail"]
+
+
+def test_resolve_repo_preset_mp4_and_run_pipeline() -> None:
+    resolved = resolve_video_source("videos/vid01.mp4")
+    assert Path(resolved).exists()
+
+    app = create_app(model_getter=StubApiModel, max_frames=2)
+    client = TestClient(app)
+    resp = client.post(
+        "/api/v1/pipelines/traffic-count",
+        json={
+            "source": {
+                "type": "preset",
+                "label": "Preset 1 (videos/vid01.mp4)",
+                "url": "/its-package/videos/vid01.mp4",
+                "fileName": "videos/vid01.mp4",
+            },
+            "config": {
+                "modelVariant": "yoloe-2026-s",
+                "targetClasses": ["car", "truck"],
+                "rois": [
+                    {
+                        "id": "roi-1",
+                        "name": "Zone 1",
+                        "kind": "polygon",
+                        "points": [
+                            {"x": 0.05, "y": 0.05},
+                            {"x": 0.95, "y": 0.05},
+                            {"x": 0.95, "y": 0.95},
+                            {"x": 0.05, "y": 0.95},
+                        ],
+                        "direction": "bidirectional",
+                        "enabled": True,
+                    }
+                ],
+            },
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["sourceType"] == "preset"
+    assert body["totalVehicles"] == 1
 
 
 def test_traffic_count_upload_with_roi(tmp_path: Path) -> None:

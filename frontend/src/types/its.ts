@@ -1,12 +1,12 @@
-export type VideoSourceType = 'upload' | 'youtube';
+export type VideoSourceType = 'upload' | 'mp4-link' | 'preset';
 
 export interface VideoSource {
   type: VideoSourceType;
   label: string;
-  /** Object URL for uploaded videos, or YouTube watch URL */
+  /** Playable browser URL (Object URL, HTTP(S) MP4 URL, or bundled preset URL) */
   url: string;
-  /** Extracted 11-char YouTube video ID when type === 'youtube' */
-  youtubeId?: string;
+  /** Repo-relative path such as "videos/vid01.mp4" for preset clips */
+  repoPath?: string;
   /** File metadata when type === 'upload' */
   fileName?: string;
   fileSizeBytes?: number;

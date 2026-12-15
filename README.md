@@ -14,12 +14,13 @@ its-package/
 │   │   ├── services/         # REST API client, client demo simulator, JSON/CSV/MD exporters
 │   │   ├── styles/           # Roboto typography, white canvas, orange & lime green palette
 │   │   ├── types/            # Shared TypeScript interfaces for pipelines & reports
-│   │   └── utils/            # YouTube URL parser & embed builder
+│   │   └── utils/            # Repository MP4 presets & .mp4 link parser
 │   └── package.json
+├── videos/                   # Sample roadway MP4 clips served as presets
 ├── its_package/              # Modular Python 3.14 package (standalone + REST API)
 │   ├── models/yoloe.py       # initialize_yoloe_model(), filter_model_classes(), filter_detections_by_classes()
 │   ├── geometry/roi.py       # validate_rois(), point_in_polygon(), scale_polygon_to_frame()
-│   ├── video/source.py       # Local video & YouTube stream resolution + frame iterator
+│   ├── video/source.py       # Local/repo MP4 & direct MP4 URL frame iterator
 │   ├── pipelines/            # count_vehicles_in_roi() standalone pipeline
 │   └── api/                  # FastAPI REST API (/api/v1/health, /models/initialize, /pipelines/traffic-count)
 ├── tests/                    # Pytest suite for standalone modules and REST API
@@ -61,7 +62,7 @@ config = TrafficCountConfig(
 )
 
 # Raises RoiRequiredError if no enabled polygon ROI is defined (or returns None with raise_on_missing_roi=False)
-report = count_vehicles_in_roi("roadway.mp4", config, model=model)
+report = count_vehicles_in_roi("videos/vid01.mp4", config, model=model)
 print(report.total_vehicles)
 ```
 

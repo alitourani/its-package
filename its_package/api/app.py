@@ -127,7 +127,12 @@ def create_app(
     def run_traffic_count_json(req: TrafficCountRequest) -> JSONResponse:
         validate_rois(req.config.rois, raise_on_missing=True)
 
-        source_ref = req.source.url or req.source.file_name or ""
+        source_ref = (
+            (req.source.file_name if req.source.type == "preset" else req.source.url)
+            or req.source.url
+            or req.source.file_name
+            or ""
+        )
         if not source_ref:
             raise VideoSourceError(
                 "A video URL or file path is required. For browser-local files, "

@@ -116,7 +116,7 @@ def count_vehicles_in_roi(
     config: TrafficCountConfig,
     *,
     source_label: str | None = None,
-    source_type: Literal["upload", "youtube"] = "upload",
+    source_type: Literal["upload", "mp4-link", "preset"] = "upload",
     execution_mode: Literal["rest-api", "standalone"] = "standalone",
     model: Any | None = None,
     model_loader: Callable[[str], Any] | None = None,

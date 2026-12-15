@@ -24,6 +24,6 @@ class InvalidClassFilterError(ITSPackageError, ValueError):
 
 
 class VideoSourceError(ITSPackageError, RuntimeError):
-    """Raised when a local video file or YouTube URL cannot be opened or decoded."""
+    """Raised when a local MP4 file or MP4 URL cannot be opened or decoded."""
 
     code = "VIDEO_SOURCE_ERROR"
