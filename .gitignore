@@ -226,4 +226,10 @@ __marimo__/
 node_modules/
 frontend/dist/
 frontend/.vite/
+frontend/.node_modules/
 *.local
+
+# Cache
+.pytest_cache/
+.venv/
+*.egg-info/
