@@ -29,8 +29,7 @@ const VEHICLE_CLASS_OPTIONS: { id: VehicleClass; label: string }[] = [
 ];
 
 const MODEL_OPTIONS: { id: YoloeModelVariant; label: string }[] = [
-  { id: 'yoloe-2026-n', label: 'YOLOE 2026 Nano (Fastest)' },
-  { id: 'yoloe-2026-s', label: 'YOLOE 2026 Small (Balanced)' },
+  { id: 'yoloe-2026-n', label: 'YOLOE 2026 Nano (Web ONNX & Python)' },
 ];
 
 const STRIDE_OPTIONS: { value: 1 | 2 | 5; label: string }[] = [

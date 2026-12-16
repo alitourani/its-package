@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Activity, ExternalLink, Github, Globe, Server } from 'lucide-react';
+import { Activity, Cpu, ExternalLink, Github, Server } from 'lucide-react';
 import type { BackendConnectionConfig } from '../types/its';
 import { checkBackendHealth } from '../services/apiClient';
 
@@ -24,7 +24,7 @@ export const Header: React.FC<HeaderProps> = ({ backend, onChangeBackend }) => {
       onChangeBackend({ ...backend, apiStatus: 'unreachable' });
       setCheckMsg(
         err instanceof Error
-          ? `${err.message}. Keep Demo Mode enabled until your Python REST server is running.`
+          ? `${err.message}. Keep Browser ONNX (Nano) enabled until your Python REST server is running.`
           : 'Backend unreachable.'
       );
     } finally {
@@ -63,13 +63,13 @@ export const Header: React.FC<HeaderProps> = ({ backend, onChangeBackend }) => {
           <button
             type="button"
             className={`btn btn-sm ${
-              backend.mode === 'demo' ? 'btn-outline' : 'btn-secondary'
+              backend.mode === 'browser-onnx' ? 'btn-outline' : 'btn-secondary'
             }`}
             onClick={() => setShowApiModal((prev) => !prev)}
           >
-            {backend.mode === 'demo' ? <Globe size={15} /> : <Server size={15} />}
-            {backend.mode === 'demo'
-              ? 'Mode: Demo Simulator'
+            {backend.mode === 'browser-onnx' ? <Cpu size={15} /> : <Server size={15} />}
+            {backend.mode === 'browser-onnx'
+              ? 'Mode: Browser ONNX (Nano)'
               : `REST API (${backend.apiStatus})`}
           </button>
         </div>
@@ -99,10 +99,10 @@ export const Header: React.FC<HeaderProps> = ({ backend, onChangeBackend }) => {
                 <div className="segmented-control">
                   <button
                     type="button"
-                    className={`segment-btn ${backend.mode === 'demo' ? 'active' : ''}`}
-                    onClick={() => onChangeBackend({ ...backend, mode: 'demo' })}
+                    className={`segment-btn ${backend.mode === 'browser-onnx' ? 'active' : ''}`}
+                    onClick={() => onChangeBackend({ ...backend, mode: 'browser-onnx' })}
                   >
-                    Demo Simulator
+                    Browser ONNX (Nano)
                   </button>
                   <button
                     type="button"

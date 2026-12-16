@@ -44,7 +44,7 @@ _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
 class ModelInitRequest(CamelModel):
-    model_variant: YoloeModelVariant = "yoloe-2026-s"
+    model_variant: YoloeModelVariant = "yoloe-2026-n"
     target_classes: list[str] | None = None
 
 

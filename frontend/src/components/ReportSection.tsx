@@ -179,7 +179,7 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
                 <strong>Mode:</strong>{' '}
                 {activeReport.executionMode === 'rest-api'
                   ? 'Python REST API'
-                  : 'Client Demo Simulator'}
+                  : 'Browser ONNX (YOLOE-26n)'}
               </div>
               <span className="badge badge-lime">
                 {new Date(activeReport.createdAt).toLocaleString()}
@@ -213,11 +213,13 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
                 </div>
 
                 {activeReport.processedVideoUrl ? (
-                  <span className="badge badge-lime">Annotated YOLO MP4 Ready</span>
-                ) : (
-                  <span className="badge badge-orange">
-                    Demo Preview (Connect REST API for rendered YOLO MP4)
+                  <span className="badge badge-lime">
+                    {activeReport.executionMode === 'rest-api'
+                      ? 'Annotated YOLO MP4 Ready'
+                      : 'Annotated YOLO WebM Ready (ONNX)'}
                   </span>
+                ) : (
+                  <span className="badge badge-orange">Annotated Video Unavailable</span>
                 )}
               </div>
 
@@ -234,7 +236,7 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
                   <div className="video-empty-state">
                     <Film size={32} color="#ff6b00" strokeWidth={1.6} />
                     <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-strong)' }}>
-                      Annotated YOLO Video Unavailable in Demo Mode
+                      Annotated Video Recording Unavailable
                     </span>
                     <span
                       style={{
@@ -244,9 +246,8 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
                         color: 'var(--text-secondary)',
                       }}
                     >
-                      Start the Python backend (<code>python -m its_package.api</code>) and switch
-                      to <strong>Python REST API</strong> mode in the header to render bounding
-                      boxes, class labels, and track IDs onto the output MP4.
+                      Your browser did not support MediaRecorder canvas recording for this run, or
+                      the backend video was unavailable.
                     </span>
                   </div>
                 )}
@@ -405,8 +406,8 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
                 disabled={!activeReport.processedVideoUrl}
                 title={
                   activeReport.processedVideoUrl
-                    ? 'Download annotated YOLO output MP4'
-                    : 'Available when run via Python REST API backend'
+                    ? 'Download annotated YOLO output video'
+                    : 'Annotated video unavailable for this run'
                 }
                 onClick={() => downloadProcessedVideo(activeReport)}
               >

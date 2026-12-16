@@ -12,7 +12,6 @@ from its_package.exceptions import InvalidClassFilterError, ModelInitializationE
 
 MODEL_WEIGHTS_MAP: dict[str, str] = {
     "yoloe-2026-n": "yoloe-26n-seg.pt",
-    "yoloe-2026-s": "yoloe-26s-seg.pt",
 }
 
 _MODEL_CACHE: dict[tuple[str, str | None], Any] = {}
@@ -20,7 +19,7 @@ _CACHE_LOCK = Lock()
 
 
 def resolve_weights_path(
-    model_variant: str = "yoloe-2026-s",
+    model_variant: str = "yoloe-2026-n",
     weights_dir: str | Path | None = None,
 ) -> str:
     """Resolve a UI model variant key (or explicit .pt path) to a YOLOE weights reference."""
@@ -31,7 +30,7 @@ def resolve_weights_path(
 
 
 def initialize_yoloe_model(
-    model_variant: str = "yoloe-2026-s",
+    model_variant: str = "yoloe-2026-n",
     *,
     weights_dir: str | Path | None = None,
     device: str | None = None,
@@ -40,8 +39,8 @@ def initialize_yoloe_model(
     """Fetch/resolve YOLOE 2026 weights and initialize the detector instance.
 
     Can be invoked standalone in Python scripts without FastAPI.
-    Ultralytics automatically downloads missing weights (e.g. ``yoloe-26n-seg.pt``,
-    ``yoloe-26s-seg.pt``) on first initialization.
+    Ultralytics automatically downloads missing weights (``yoloe-26n-seg.pt``)
+    on first initialization.
     """
     weights_ref = resolve_weights_path(model_variant, weights_dir=weights_dir)
 
@@ -68,7 +67,7 @@ def initialize_yoloe_model(
 
 
 def get_cached_yoloe_model(
-    model_variant: str = "yoloe-2026-s",
+    model_variant: str = "yoloe-2026-n",
     *,
     weights_dir: str | Path | None = None,
     device: str | None = None,
@@ -149,3 +148,32 @@ def filter_detections_by_classes(
         for det in detections
         if str(det.get("class_name", "")).strip().lower() in allowed
     ]
+
+
+def export_yoloe_onnx(
+    model_variant: str = "yoloe-2026-n",
+    *,
+    target_classes: Sequence[str] = (
+        "car",
+        "truck",
+        "bus",
+        "motorcycle",
+        "bicycle",
+        "pedestrian",
+    ),
+    imgsz: int = 960,
+    output_dir: str | Path = "models",
+    model: Any | None = None,
+) -> Path:
+    """Export YOLOE Nano with baked-in vehicle classes to ONNX for browser inference."""
+    active_model = model or initialize_yoloe_model(model_variant)
+    filter_model_classes(active_model, target_classes)
+    exported_path = Path(
+        active_model.export(format="onnx", imgsz=imgsz, simplify=False, opset=17)
+    )
+    target_dir = Path(output_dir)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    dest_path = target_dir / exported_path.name
+    if exported_path.resolve() != dest_path.resolve():
+        exported_path.replace(dest_path)
+    return dest_path

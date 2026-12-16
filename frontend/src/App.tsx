@@ -16,7 +16,7 @@ import type {
 import { getPresetPlayableUrl, VIDEO_PRESETS } from './utils/videoPresets';
 
 const DEFAULT_TRAFFIC_CONFIG: TrafficCountConfig = {
-  modelVariant: 'yoloe-2026-s',
+  modelVariant: 'yoloe-2026-n',
   confidenceThreshold: 0.25,
   iouThreshold: 0.5,
   frameStride: 1,
@@ -26,7 +26,7 @@ const DEFAULT_TRAFFIC_CONFIG: TrafficCountConfig = {
 
 export const App: React.FC = () => {
   const [backend, setBackend] = useState<BackendConnectionConfig>({
-    mode: 'demo',
+    mode: 'browser-onnx',
     baseUrl: 'http://localhost:8000',
     apiStatus: 'idle',
   });
@@ -185,7 +185,7 @@ export const App: React.FC = () => {
             <strong>its-package</strong> · Vision-Based Intelligent Transportation System
           </span>
           <span>
-            Frontend: React + TypeScript · Planned Backend: Modular Python + YOLOE 2026 + REST API
+            Frontend: React + TypeScript + ONNX Web (YOLOE-26n) · Local Backend: Python 3.14 + FastAPI
           </span>
         </div>
       </footer>

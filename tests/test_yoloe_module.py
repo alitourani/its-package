@@ -39,7 +39,6 @@ class FakeYoloeOneArg:
 
 def test_resolve_weights_path() -> None:
     assert resolve_weights_path("yoloe-2026-n") == "yoloe-26n-seg.pt"
-    assert resolve_weights_path("yoloe-2026-s") == "yoloe-26s-seg.pt"
     assert resolve_weights_path("yoloe-2026-n", weights_dir="/models") == "/models/yoloe-26n-seg.pt"
 
 
@@ -58,11 +57,11 @@ def test_initialize_yoloe_model_error() -> None:
         raise OSError("missing weight file")
 
     with pytest.raises(ModelInitializationError):
-        initialize_yoloe_model("yoloe-2026-s", model_loader=failing_loader)
+        initialize_yoloe_model("yoloe-2026-n", model_loader=failing_loader)
 
 
 def test_filter_model_classes_with_text_embeddings() -> None:
-    model = FakeYoloeTwoArg("yoloe-26s-seg.pt")
+    model = FakeYoloeTwoArg("yoloe-26n-seg.pt")
     active = filter_model_classes(model, ["Car", "truck", "car", " bus "])
     assert active == ["car", "truck", "bus"]
     assert model.classes == ["car", "truck", "bus"]
@@ -77,7 +76,7 @@ def test_filter_model_classes_one_arg_fallback() -> None:
 
 
 def test_filter_model_classes_rejects_empty() -> None:
-    model = FakeYoloeTwoArg("yoloe-26s-seg.pt")
+    model = FakeYoloeTwoArg("yoloe-26n-seg.pt")
     with pytest.raises(InvalidClassFilterError):
         filter_model_classes(model, ["  ", ""])
 

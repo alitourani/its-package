@@ -150,7 +150,7 @@ def test_predict_only_model_tracks_moving_vehicle_once() -> None:
         [{"class_name": "car", "confidence": 0.36, "bbox_xyxy": [415, 425, 515, 525]}],
     ]
     cfg = TrafficCountConfig(
-        model_variant="yoloe-2026-s",
+        model_variant="yoloe-2026-n",
         confidence_threshold=0.25,
         target_classes=["car", "truck"],
         rois=[_sample_roi(enabled=True)],

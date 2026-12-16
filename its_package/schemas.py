@@ -13,7 +13,7 @@ VehicleClass = Literal[
     "pedestrian",
 ]
 
-YoloeModelVariant = Literal["yoloe-2026-n", "yoloe-2026-s"]
+YoloeModelVariant = Literal["yoloe-2026-n"]
 RoiDirection = Literal["inbound", "outbound", "bidirectional"]
 
 
@@ -48,8 +48,8 @@ class VideoSourcePayload(CamelModel):
 
 
 class TrafficCountConfig(CamelModel):
-    model_variant: YoloeModelVariant = "yoloe-2026-s"
-    confidence_threshold: float = Field(default=0.45, ge=0.05, le=0.99)
+    model_variant: YoloeModelVariant = "yoloe-2026-n"
+    confidence_threshold: float = Field(default=0.25, ge=0.05, le=0.99)
     iou_threshold: float = Field(default=0.50, ge=0.05, le=0.99)
     frame_stride: Literal[1, 2, 5] = 1
     target_classes: list[VehicleClass] = Field(

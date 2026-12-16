@@ -94,7 +94,7 @@ def test_traffic_count_without_roi_returns_roi_required_error() -> None:
                 "fileName": "videos/vid01.mp4",
             },
             "config": {
-                "modelVariant": "yoloe-2026-s",
+                "modelVariant": "yoloe-2026-n",
                 "targetClasses": ["car", "truck"],
                 "rois": [],
             },
@@ -123,7 +123,7 @@ def test_resolve_repo_preset_mp4_and_run_pipeline(tmp_path: Path) -> None:
                 "fileName": "videos/vid01.mp4",
             },
             "config": {
-                "modelVariant": "yoloe-2026-s",
+                "modelVariant": "yoloe-2026-n",
                 "targetClasses": ["car", "truck"],
                 "rois": [
                     {
@@ -163,7 +163,7 @@ def test_traffic_count_upload_with_roi(tmp_path: Path) -> None:
     client = TestClient(app)
 
     config_payload = {
-        "modelVariant": "yoloe-2026-s",
+        "modelVariant": "yoloe-2026-n",
         "confidenceThreshold": 0.45,
         "iouThreshold": 0.5,
         "frameStride": 1,

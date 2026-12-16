@@ -1,5 +1,5 @@
 import type { ToolReport, TrafficCountConfig, VideoSource } from '../types/its';
-import { simulateTrafficCountReport } from './demoSimulator';
+import { runBrowserOnnxTrafficCount } from './browserOnnxPipeline';
 
 export interface HealthResponse {
   status: 'ok';
@@ -36,11 +36,11 @@ async function parseErrorDetail(response: Response): Promise<string> {
 }
 
 /**
- * Executes the Traffic Count pipeline via REST API when connected,
- * or via the local Demo Simulator when in demo mode.
+ * Executes the Traffic Count pipeline either in the browser via YOLOE-26n ONNX
+ * (`onnxruntime-web`) or via the local Python FastAPI REST API.
  */
 export async function runTrafficCountPipeline(params: {
-  mode: 'demo' | 'api';
+  mode: 'browser-onnx' | 'api';
   baseUrl: string;
   source: VideoSource;
   config: TrafficCountConfig;
@@ -48,8 +48,8 @@ export async function runTrafficCountPipeline(params: {
 }): Promise<ToolReport> {
   const { mode, baseUrl, source, config, onProgress } = params;
 
-  if (mode === 'demo') {
-    return simulateTrafficCountReport(source, config, onProgress);
+  if (mode === 'browser-onnx') {
+    return runBrowserOnnxTrafficCount(source, config, onProgress);
   }
 
   onProgress?.(20);

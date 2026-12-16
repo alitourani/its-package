@@ -41,7 +41,7 @@ export type VehicleClass =
   | 'bicycle'
   | 'pedestrian';
 
-export type YoloeModelVariant = 'yoloe-2026-n' | 'yoloe-2026-s';
+export type YoloeModelVariant = 'yoloe-2026-n';
 
 export type ToolId = 'traffic-count' | 'vehicle-tracking' | 'license-plate';
 
@@ -96,7 +96,7 @@ export interface ToolReport {
   sourceType: VideoSourceType;
   sourceUrl?: string;
   processedVideoUrl?: string;
-  executionMode: 'rest-api' | 'demo-simulator';
+  executionMode: 'rest-api' | 'browser-onnx';
   modelName: string;
   rois?: RoiRegion[];
   classBreakdown: ClassCountBreakdown[];
@@ -105,7 +105,7 @@ export interface ToolReport {
 }
 
 export interface BackendConnectionConfig {
-  mode: 'demo' | 'api';
+  mode: 'browser-onnx' | 'api';
   baseUrl: string;
   apiStatus: 'idle' | 'connected' | 'unreachable';
 }

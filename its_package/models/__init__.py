@@ -1,5 +1,6 @@
 from its_package.models.yoloe import (
     MODEL_WEIGHTS_MAP,
+    export_yoloe_onnx,
     filter_detections_by_classes,
     filter_model_classes,
     get_cached_yoloe_model,
@@ -10,6 +11,7 @@ from its_package.models.yoloe import (
 
 __all__ = [
     "MODEL_WEIGHTS_MAP",
+    "export_yoloe_onnx",
     "filter_detections_by_classes",
     "filter_model_classes",
     "get_cached_yoloe_model",

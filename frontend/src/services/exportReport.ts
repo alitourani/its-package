@@ -73,9 +73,10 @@ export function exportReportAsMarkdown(report: ToolReport): void {
 
 export function downloadProcessedVideo(report: ToolReport): void {
   if (!report.processedVideoUrl) return;
+  const ext = report.executionMode === 'browser-onnx' ? 'webm' : 'mp4';
   const anchor = document.createElement('a');
   anchor.href = report.processedVideoUrl;
-  anchor.download = `processed-${report.toolId}-${report.id}.mp4`;
+  anchor.download = `processed-${report.toolId}-${report.id}.${ext}`;
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);
