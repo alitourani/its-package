@@ -51,6 +51,22 @@ def test_health_endpoint() -> None:
     assert body["pythonVersion"].startswith("3.14")
 
 
+def test_github_pages_private_network_preflight() -> None:
+    app = create_app(model_getter=StubApiModel)
+    client = TestClient(app)
+    resp = client.options(
+        "/api/v1/health",
+        headers={
+            "Origin": "https://alitourani.github.io",
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Private-Network": "true",
+        },
+    )
+    assert resp.status_code == 200
+    assert resp.headers.get("access-control-allow-origin") == "*"
+    assert resp.headers.get("access-control-allow-private-network") == "true"
+
+
 def test_initialize_model_endpoint() -> None:
     app = create_app(model_getter=StubApiModel)
     client = TestClient(app)

@@ -74,6 +74,7 @@ def create_app(
         allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
+        allow_private_network=True,
     )
 
     resolve_model = model_getter or (lambda variant: get_cached_yoloe_model(variant))

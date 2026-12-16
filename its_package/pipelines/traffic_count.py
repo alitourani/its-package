@@ -175,11 +175,12 @@ def _run_model_on_frame(
     *,
     conf: float,
     iou: float,
+    imgsz: int = 1280,
 ) -> list[dict[str, Any]]:
     """Run YOLOE predict() on a single frame (falling back to track() for mock models)."""
     predict_fn = getattr(model, "predict", None)
     if callable(predict_fn):
-        results = predict_fn(frame, conf=conf, iou=iou, verbose=False)
+        results = predict_fn(frame, conf=conf, iou=iou, imgsz=imgsz, verbose=False)
     else:
         track_fn = getattr(model, "track", None)
         results = track_fn(frame, persist=True, conf=conf, iou=iou, verbose=False)
@@ -274,11 +275,13 @@ def count_vehicles_in_roi(
                 for roi in valid_rois:
                     scaled_polygons[roi.id] = scale_polygon_to_frame(roi.points, width, height)
 
+            infer_imgsz = max(640, min(1280, max(width, height)))
             raw_detections = _run_model_on_frame(
                 active_model,
                 frame,
                 conf=config.confidence_threshold,
                 iou=config.iou_threshold,
+                imgsz=infer_imgsz,
             )
             filtered = filter_detections_by_classes(raw_detections, allowed_classes)
             tracked = tracker.assign_ids(filtered)

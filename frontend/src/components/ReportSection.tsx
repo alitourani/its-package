@@ -17,7 +17,6 @@ import {
   formatReportAsMarkdown,
 } from '../services/exportReport';
 import type { ToolReport } from '../types/its';
-import { RoiOverlay } from './RoiOverlay';
 
 interface ReportSectionProps {
   reports: ToolReport[];
@@ -53,8 +52,6 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
   const maxClassTotal = activeReport
     ? Math.max(1, ...activeReport.classBreakdown.map((c) => c.total))
     : 1;
-
-  const videoPlayerSrc = activeReport?.processedVideoUrl || activeReport?.sourceUrl;
 
   return (
     <section className="section-card" aria-labelledby="section-report-title">
@@ -225,30 +222,31 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
               </div>
 
               <div className="processed-video-stage">
-                {videoPlayerSrc ? (
-                  <>
-                    <video
-                      key={videoPlayerSrc}
-                      src={videoPlayerSrc}
-                      controls
-                      playsInline
-                      className="video-element"
-                    />
-                    {!activeReport.processedVideoUrl && activeReport.rois && (
-                      <RoiOverlay
-                        rois={activeReport.rois}
-                        visible={true}
-                        drawMode="none"
-                        draftPoints={[]}
-                        onAddDraftPoint={() => {}}
-                      />
-                    )}
-                  </>
+                {activeReport.processedVideoUrl ? (
+                  <video
+                    key={activeReport.processedVideoUrl}
+                    src={activeReport.processedVideoUrl}
+                    controls
+                    playsInline
+                    className="video-element"
+                  />
                 ) : (
                   <div className="video-empty-state">
                     <Film size={32} color="#ff6b00" strokeWidth={1.6} />
-                    <span style={{ fontSize: 13.5, fontWeight: 500 }}>
-                      Processed video stream unavailable for this run.
+                    <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-strong)' }}>
+                      Annotated YOLO Video Unavailable in Demo Mode
+                    </span>
+                    <span
+                      style={{
+                        maxWidth: 440,
+                        fontSize: 13,
+                        fontWeight: 400,
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      Start the Python backend (<code>python -m its_package.api</code>) and switch
+                      to <strong>Python REST API</strong> mode in the header to render bounding
+                      boxes, class labels, and track IDs onto the output MP4.
                     </span>
                   </div>
                 )}
