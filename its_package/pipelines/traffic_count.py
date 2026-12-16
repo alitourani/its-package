@@ -286,18 +286,6 @@ def count_vehicles_in_roi(
             filtered = filter_detections_by_classes(raw_detections, allowed_classes)
             tracked = tracker.assign_ids(filtered)
 
-            if output_video_path is not None and hasattr(frame, "shape"):
-                if writer is None:
-                    out_fps = max(1.0, (fps or 30.0) / max(1, config.frame_stride))
-                    writer = ProcessedMp4Writer(output_video_path, width, height, out_fps)
-                annotated = draw_annotations_on_frame(
-                    frame,
-                    valid_rois,
-                    scaled_polygons,
-                    tracked,
-                )
-                writer.write(annotated)
-
             for det_idx, det in enumerate(tracked):
                 x1, y1, x2, y2 = det["bbox_xyxy"]
                 anchor_x = (x1 + x2) / 2.0
@@ -328,6 +316,23 @@ def count_vehicles_in_roi(
                             roi_outbound[roi.id] += 1
                             class_outbound[cls_name] += 1
                         class_confidences[cls_name].append(conf_val)
+
+            if output_video_path is not None and hasattr(frame, "shape"):
+                if writer is None:
+                    out_fps = max(1.0, (fps or 30.0) / max(1, config.frame_stride))
+                    writer = ProcessedMp4Writer(output_video_path, width, height, out_fps)
+                live_counts = [
+                    (cls_name.capitalize(), class_inbound[cls_name] + class_outbound[cls_name])
+                    for cls_name in allowed_classes
+                ]
+                annotated = draw_annotations_on_frame(
+                    frame,
+                    valid_rois,
+                    scaled_polygons,
+                    tracked,
+                    class_counts=live_counts,
+                )
+                writer.write(annotated)
     finally:
         if writer is not None:
             writer.close()

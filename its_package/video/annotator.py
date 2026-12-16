@@ -15,8 +15,9 @@ def draw_annotations_on_frame(
     rois: Sequence[RoiRegion],
     scaled_polygons: dict[str, list[tuple[float, float]]],
     detections: Sequence[dict[str, Any]],
+    class_counts: Sequence[tuple[str, int]] | None = None,
 ) -> Any:
-    """Return a copy of ``frame`` annotated with polygon ROIs and YOLO bounding boxes/labels."""
+    """Return a copy of ``frame`` annotated with polygon ROIs, bounding boxes, and live counts."""
     import cv2
     import numpy as np
 
@@ -71,6 +72,26 @@ def draw_annotations_on_frame(
             0.5,
             (255, 255, 255),
             1,
+            cv2.LINE_AA,
+        )
+
+    # 3. Draw live cumulative class counts HUD on top of the frame
+    if class_counts:
+        summary = "  |  ".join(f"{name}: {count}" for name, count in class_counts)
+        (sw, sh), _ = cv2.getTextSize(summary, cv2.FONT_HERSHEY_SIMPLEX, 0.62, 2)
+        pad_x, pad_y = 14, 10
+        box_x1, box_y1 = 14, 14
+        box_x2, box_y2 = box_x1 + sw + pad_x * 2 + 6, box_y1 + sh + pad_y * 2
+        cv2.rectangle(annotated, (box_x1, box_y1), (box_x2, box_y2), (28, 24, 22), -1)
+        cv2.rectangle(annotated, (box_x1, box_y1), (box_x1 + 5, box_y2), (0, 107, 255), -1)
+        cv2.putText(
+            annotated,
+            summary,
+            (box_x1 + 5 + pad_x, box_y2 - pad_y),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.62,
+            (255, 255, 255),
+            2,
             cv2.LINE_AA,
         )
 

@@ -20,7 +20,7 @@ const DEFAULT_TRAFFIC_CONFIG: TrafficCountConfig = {
   confidenceThreshold: 0.25,
   iouThreshold: 0.5,
   frameStride: 1,
-  targetClasses: ['car', 'truck', 'bus', 'motorcycle'],
+  targetClasses: ['car', 'truck', 'bus', 'pedestrian'],
   rois: [],
 };
 

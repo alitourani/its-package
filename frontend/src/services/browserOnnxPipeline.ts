@@ -15,8 +15,6 @@ const ONNX_CLASSES: VehicleClass[] = [
   'car',
   'truck',
   'bus',
-  'motorcycle',
-  'bicycle',
   'pedestrian',
 ];
 
@@ -189,7 +187,8 @@ function drawAnnotatedFrame(
   width: number,
   height: number,
   rois: RoiRegion[],
-  detections: RawDetection[]
+  detections: RawDetection[],
+  classCounts: { label: string; count: number }[]
 ): void {
   ctx.drawImage(video, 0, 0, width, height);
 
@@ -240,6 +239,26 @@ function drawAnnotatedFrame(
     ctx.fillRect(det.x1, tagY - 18, textWidth + 10, 18);
     ctx.fillStyle = '#ffffff';
     ctx.fillText(label, det.x1 + 5, tagY - 4);
+    ctx.restore();
+  }
+
+  // Draw live cumulative class counts HUD on top of the frame
+  if (classCounts.length > 0) {
+    const summary = classCounts.map((c) => `${c.label}: ${c.count}`).join('  |  ');
+    ctx.save();
+    ctx.font = '700 14px Roboto, sans-serif';
+    const textW = ctx.measureText(summary).width;
+    const padX = 12;
+    const boxX = 12;
+    const boxY = 12;
+    const boxW = textW + padX * 2 + 5;
+    const boxH = 30;
+    ctx.fillStyle = 'rgba(22, 24, 28, 0.86)';
+    ctx.fillRect(boxX, boxY, boxW, boxH);
+    ctx.fillStyle = '#ff6b00';
+    ctx.fillRect(boxX, boxY, 5, boxH);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(summary, boxX + 5 + padX, boxY + 20);
     ctx.restore();
   }
 }
@@ -459,10 +478,6 @@ export async function runBrowserOnnxTrafficCount(
     const nmsDetections = applyNms(rawCandidates, config.iouThreshold);
     const tracked = tracker.assignIds(nmsDetections);
 
-    drawAnnotatedFrame(outCtx, video, outW, outH, effectiveRois, tracked);
-    // Yield briefly so captureStream captures the newly painted frame
-    await new Promise((r) => setTimeout(r, 40));
-
     for (const det of tracked) {
       const anchorX = (det.x1 + det.x2) / 2;
       const anchorY = det.y2 - 0.15 * Math.max(0, det.y2 - det.y1);
@@ -495,6 +510,14 @@ export async function runBrowserOnnxTrafficCount(
         }
       }
     }
+
+    const liveCounts = allowedClasses.map((cls) => ({
+      label: cls.charAt(0).toUpperCase() + cls.slice(1),
+      count: (classInbound.get(cls) || 0) + (classOutbound.get(cls) || 0),
+    }));
+    drawAnnotatedFrame(outCtx, video, outW, outH, effectiveRois, tracked, liveCounts);
+    // Yield briefly so captureStream captures the newly painted frame
+    await new Promise((r) => setTimeout(r, 40));
 
     onProgress?.(15 + Math.round(((idx + 1) / timestamps.length) * 82));
   }

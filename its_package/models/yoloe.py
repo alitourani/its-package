@@ -157,8 +157,6 @@ def export_yoloe_onnx(
         "car",
         "truck",
         "bus",
-        "motorcycle",
-        "bicycle",
         "pedestrian",
     ),
     imgsz: int = 960,

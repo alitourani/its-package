@@ -70,9 +70,9 @@ def test_filter_model_classes_with_text_embeddings() -> None:
 
 def test_filter_model_classes_one_arg_fallback() -> None:
     model = FakeYoloeOneArg("yoloe-26n-seg.pt")
-    active = filter_model_classes(model, ["motorcycle", "car"])
-    assert active == ["motorcycle", "car"]
-    assert model.classes == ["motorcycle", "car"]
+    active = filter_model_classes(model, ["bus", "car"])
+    assert active == ["bus", "car"]
+    assert model.classes == ["bus", "car"]
 
 
 def test_filter_model_classes_rejects_empty() -> None:

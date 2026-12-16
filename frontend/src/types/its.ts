@@ -33,13 +33,7 @@ export interface RoiRegion {
   enabled: boolean;
 }
 
-export type VehicleClass =
-  | 'car'
-  | 'truck'
-  | 'bus'
-  | 'motorcycle'
-  | 'bicycle'
-  | 'pedestrian';
+export type VehicleClass = 'car' | 'truck' | 'bus' | 'pedestrian';
 
 export type YoloeModelVariant = 'yoloe-2026-n';
 

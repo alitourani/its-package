@@ -23,8 +23,6 @@ const VEHICLE_CLASS_OPTIONS: { id: VehicleClass; label: string }[] = [
   { id: 'car', label: 'Car' },
   { id: 'truck', label: 'Truck' },
   { id: 'bus', label: 'Bus' },
-  { id: 'motorcycle', label: 'Motorcycle' },
-  { id: 'bicycle', label: 'Bicycle' },
   { id: 'pedestrian', label: 'Pedestrian' },
 ];
 

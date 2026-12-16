@@ -8,8 +8,6 @@ VehicleClass = Literal[
     "car",
     "truck",
     "bus",
-    "motorcycle",
-    "bicycle",
     "pedestrian",
 ]
 
@@ -53,7 +51,7 @@ class TrafficCountConfig(CamelModel):
     iou_threshold: float = Field(default=0.50, ge=0.05, le=0.99)
     frame_stride: Literal[1, 2, 5] = 1
     target_classes: list[VehicleClass] = Field(
-        default_factory=lambda: ["car", "truck", "bus", "motorcycle"]
+        default_factory=lambda: ["car", "truck", "bus", "pedestrian"]
     )
     rois: list[RoiRegion] = Field(default_factory=list)
 
