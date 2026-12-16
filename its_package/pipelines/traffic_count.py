@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from collections import defaultdict
 from collections.abc import Callable, Iterable
@@ -30,6 +31,99 @@ from its_package.video.annotator import ProcessedMp4Writer, draw_annotations_on_
 from its_package.video.source import iter_video_frames, resolve_video_source
 
 FrameIterator = Iterable[tuple[int, Any, int, int, float]]
+
+
+def _compute_iou(box_a: list[float], box_b: list[float]) -> float:
+    ax1, ay1, ax2, ay2 = box_a
+    bx1, by1, bx2, by2 = box_b
+    ix1, iy1 = max(ax1, bx1), max(ay1, by1)
+    ix2, iy2 = min(ax2, bx2), min(ay2, by2)
+    iw, ih = max(0.0, ix2 - ix1), max(0.0, iy2 - iy1)
+    inter = iw * ih
+    if inter <= 0.0:
+        return 0.0
+    area_a = max(0.0, ax2 - ax1) * max(0.0, ay2 - ay1)
+    area_b = max(0.0, bx2 - bx1) * max(0.0, by2 - by1)
+    union = area_a + area_b - inter
+    return inter / union if union > 0.0 else 0.0
+
+
+class SimpleVehicleTracker:
+    """Lightweight IoU + centroid multi-object tracker for YOLOE predictions.
+
+    Assigns persistent track IDs without dropping lower-confidence open-vocabulary
+    YOLOE detections (unlike strict ByteTrack high-threshold defaults).
+    """
+
+    def __init__(self, *, iou_threshold: float = 0.25, max_missed: int = 12) -> None:
+        self.iou_threshold = iou_threshold
+        self.max_missed = max_missed
+        self._next_id = 1
+        self._tracks: dict[int, dict[str, Any]] = {}
+
+    def assign_ids(self, detections: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if not detections:
+            for tid in list(self._tracks.keys()):
+                self._tracks[tid]["missed"] += 1
+                if self._tracks[tid]["missed"] > self.max_missed:
+                    del self._tracks[tid]
+            return detections
+
+        # If caller/mock already provided track IDs for all items, keep them as-is
+        if all(det.get("track_id") is not None for det in detections):
+            return detections
+
+        matched_tracks: set[int] = set()
+        for det in detections:
+            if det.get("track_id") is not None:
+                continue
+
+            bbox = det["bbox_xyxy"]
+            det_cx = (bbox[0] + bbox[2]) / 2.0
+            det_cy = (bbox[1] + bbox[3]) / 2.0
+            det_diag = math.hypot(max(1.0, bbox[2] - bbox[0]), max(1.0, bbox[3] - bbox[1]))
+
+            best_tid: int | None = None
+            best_score = 0.0
+
+            for tid, state in self._tracks.items():
+                if tid in matched_tracks:
+                    continue
+                iou = _compute_iou(bbox, state["bbox"])
+                if iou >= self.iou_threshold and iou > best_score:
+                    best_score = iou
+                    best_tid = tid
+                elif iou == 0.0:
+                    tb = state["bbox"]
+                    tcx = (tb[0] + tb[2]) / 2.0
+                    tcy = (tb[1] + tb[3]) / 2.0
+                    dist = math.hypot(det_cx - tcx, det_cy - tcy)
+                    # Fallback proximity match for fast-moving vehicles under frame stride
+                    if dist < det_diag * 0.65:
+                        prox_score = max(0.01, 0.2 - dist / (det_diag * 4.0))
+                        if prox_score > best_score:
+                            best_score = prox_score
+                            best_tid = tid
+
+            if best_tid is not None:
+                matched_tracks.add(best_tid)
+                self._tracks[best_tid]["bbox"] = bbox
+                self._tracks[best_tid]["missed"] = 0
+                det["track_id"] = best_tid
+            else:
+                new_id = self._next_id
+                self._next_id += 1
+                self._tracks[new_id] = {"bbox": bbox, "missed": 0}
+                matched_tracks.add(new_id)
+                det["track_id"] = new_id
+
+        for tid in list(self._tracks.keys()):
+            if tid not in matched_tracks:
+                self._tracks[tid]["missed"] += 1
+                if self._tracks[tid]["missed"] > self.max_missed:
+                    del self._tracks[tid]
+
+        return detections
 
 
 def extract_detections_from_result(
@@ -82,18 +176,19 @@ def _run_model_on_frame(
     conf: float,
     iou: float,
 ) -> list[dict[str, Any]]:
-    """Run YOLOE tracking (or prediction fallback) on a single frame."""
-    track_fn = getattr(model, "track", None)
-    if callable(track_fn):
-        results = track_fn(frame, persist=True, conf=conf, iou=iou, verbose=False)
+    """Run YOLOE predict() on a single frame (falling back to track() for mock models)."""
+    predict_fn = getattr(model, "predict", None)
+    if callable(predict_fn):
+        results = predict_fn(frame, conf=conf, iou=iou, verbose=False)
     else:
-        results = model.predict(frame, conf=conf, iou=iou, verbose=False)
+        track_fn = getattr(model, "track", None)
+        results = track_fn(frame, persist=True, conf=conf, iou=iou, verbose=False)
 
     if not results:
         return []
     first = results[0] if isinstance(results, (list, tuple)) else results
     if isinstance(first, dict) and "class_name" in first:
-        return list(results)
+        return [dict(item) for item in results]
     return extract_detections_from_result(first, getattr(model, "names", None))
 
 
@@ -156,6 +251,7 @@ def count_vehicles_in_roi(
             max_frames=max_frames,
         )
 
+    tracker = SimpleVehicleTracker()
     counted_keys_per_roi: dict[str, set[str]] = defaultdict(set)
     track_last_y: dict[str, float] = {}
 
@@ -185,6 +281,7 @@ def count_vehicles_in_roi(
                 iou=config.iou_threshold,
             )
             filtered = filter_detections_by_classes(raw_detections, allowed_classes)
+            tracked = tracker.assign_ids(filtered)
 
             if output_video_path is not None and hasattr(frame, "shape"):
                 if writer is None:
@@ -194,11 +291,11 @@ def count_vehicles_in_roi(
                     frame,
                     valid_rois,
                     scaled_polygons,
-                    filtered,
+                    tracked,
                 )
                 writer.write(annotated)
 
-            for det_idx, det in enumerate(filtered):
+            for det_idx, det in enumerate(tracked):
                 x1, y1, x2, y2 = det["bbox_xyxy"]
                 anchor_x = (x1 + x2) / 2.0
                 anchor_y = y2 - 0.15 * max(0.0, y2 - y1)

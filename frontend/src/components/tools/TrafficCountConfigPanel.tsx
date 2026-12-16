@@ -112,7 +112,7 @@ export const TrafficCountConfigPanel: React.FC<TrafficCountConfigPanelProps> = (
               <input
                 id="conf-slider"
                 type="range"
-                min={0.1}
+                min={0.05}
                 max={0.95}
                 step={0.05}
                 value={config.confidenceThreshold}

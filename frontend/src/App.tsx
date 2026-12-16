@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Header } from './components/Header';
 import { ReportSection } from './components/ReportSection';
 import { ToolsSection } from './components/ToolsSection';
 import { VideoPlayerSection } from './components/VideoPlayerSection';
-import { runTrafficCountPipeline } from './services/apiClient';
+import { checkBackendHealth, runTrafficCountPipeline } from './services/apiClient';
 import type {
   BackendConnectionConfig,
   Point2D,
@@ -17,7 +17,7 @@ import { getPresetPlayableUrl, VIDEO_PRESETS } from './utils/videoPresets';
 
 const DEFAULT_TRAFFIC_CONFIG: TrafficCountConfig = {
   modelVariant: 'yoloe-2026-s',
-  confidenceThreshold: 0.45,
+  confidenceThreshold: 0.25,
   iouThreshold: 0.5,
   frameStride: 1,
   targetClasses: ['car', 'truck', 'bus', 'motorcycle'],
@@ -49,6 +49,22 @@ export const App: React.FC = () => {
 
   const [reports, setReports] = useState<ToolReport[]>([]);
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    checkBackendHealth(backend.baseUrl)
+      .then(() => {
+        if (!cancelled) {
+          setBackend((prev) => ({ ...prev, mode: 'api', apiStatus: 'connected' }));
+        }
+      })
+      .catch(() => {
+        // Keep demo mode when local Python REST API is not running
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleCreateRoi = (points: Point2D[]) => {
     const idx = trafficConfig.rois.length + 1;

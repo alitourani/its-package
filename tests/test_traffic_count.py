@@ -122,3 +122,51 @@ def test_count_vehicles_filters_classes_and_counts_unique_tracks_in_roi() -> Non
     counts_by_class = {row.vehicle_class: row.total for row in report.class_breakdown}
     assert counts_by_class == {"car": 1, "truck": 1, "bus": 0}
     assert report.roi_breakdown[0].total == 2
+
+
+class FakePredictOnlyModel:
+    """Simulates YOLOE model.predict() returning detections without track IDs."""
+
+    def __init__(self, frame_detections: list[list[dict]]) -> None:
+        self._frame_detections = frame_detections
+        self._idx = 0
+
+    def get_text_pe(self, names: list[str]) -> list[str]:
+        return list(names)
+
+    def set_classes(self, names: list[str], _pe: list[str]) -> None:
+        pass
+
+    def predict(self, _frame, **_kwargs):
+        dets = self._frame_detections[self._idx]
+        self._idx += 1
+        return dets
+
+
+def test_predict_only_model_tracks_moving_vehicle_once() -> None:
+    frame_dets = [
+        [{"class_name": "car", "confidence": 0.31, "bbox_xyxy": [400, 400, 500, 500]}],
+        [{"class_name": "car", "confidence": 0.34, "bbox_xyxy": [408, 412, 508, 512]}],
+        [{"class_name": "car", "confidence": 0.36, "bbox_xyxy": [415, 425, 515, 525]}],
+    ]
+    cfg = TrafficCountConfig(
+        model_variant="yoloe-2026-s",
+        confidence_threshold=0.25,
+        target_classes=["car", "truck"],
+        rois=[_sample_roi(enabled=True)],
+    )
+    fake_frames = [
+        (0, None, 1000, 1000, 30.0),
+        (1, None, 1000, 1000, 30.0),
+        (2, None, 1000, 1000, 30.0),
+    ]
+    report = count_vehicles_in_roi(
+        "roadway.mp4",
+        cfg,
+        model=FakePredictOnlyModel(frame_dets),
+        frame_iterator=fake_frames,
+    )
+    assert report is not None
+    assert report.roi_breakdown[0].total == 1
+    assert report.class_breakdown[0].vehicle_class == "car"
+    assert report.class_breakdown[0].total == 1

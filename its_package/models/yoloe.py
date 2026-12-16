@@ -110,8 +110,13 @@ def filter_model_classes(
 
     Calls ``model.set_classes(classes, model.get_text_pe(classes))`` when supported by the
     installed Ultralytics YOLOE version, falling back to ``model.set_classes(classes)``.
+    Caches the last configured class list on the model instance to avoid recomputing
+    CLIP text embeddings on repeated API requests with identical classes.
     """
     classes = normalize_target_classes(target_classes)
+
+    if getattr(model, "_its_configured_classes", None) == classes:
+        return classes
 
     set_classes_fn = getattr(model, "set_classes", None)
     if callable(set_classes_fn):
@@ -124,6 +129,11 @@ def filter_model_classes(
             set_classes_fn(classes, text_pe)
         else:
             set_classes_fn(classes)
+
+    try:
+        setattr(model, "_its_configured_classes", list(classes))
+    except Exception:
+        pass
 
     return classes
 
