@@ -171,22 +171,16 @@ export const App: React.FC = () => {
       </main>
 
       <footer className="app-footer">
-        <div
-          className="app-container"
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 12,
-            flexWrap: 'wrap',
-          }}
-        >
-          <span>
-            <strong>its-package</strong> · Vision-Based Intelligent Transportation System
-          </span>
-          <span>
-            Frontend: React + TypeScript + ONNX Web (YOLOE-26n) · Local Backend: Python 3.14 + FastAPI
-          </span>
+        <div className="app-container app-footer-inner">
+          <span>© {new Date().getFullYear()} Ali Tourani · its-package</span>
+          <a
+            href="https://github.com/alitourani/its-package"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="app-footer-link"
+          >
+            GitHub Repository
+          </a>
         </div>
       </footer>
     </div>
