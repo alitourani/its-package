@@ -676,9 +676,28 @@ textarea {
 /* Footer */
 .app-footer {
   border-top: 1px solid var(--border-light);
-  padding: 20px 0;
-  font-size: 12.5px;
+  padding: 18px 0;
+  font-size: 13px;
   font-weight: 400;
   color: var(--text-muted);
   background-color: var(--bg-subtle);
+}
+
+.app-footer-inner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.app-footer-link {
+  color: var(--color-primary);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.app-footer-link:hover {
+  color: var(--color-primary-hover);
+  text-decoration: underline;
 }
