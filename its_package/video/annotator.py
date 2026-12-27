@@ -1,4 +1,4 @@
-"""Frame annotation (ROI polygons + YOLO bounding boxes/labels) and MP4 encoding."""
+"""Frame annotation (ROI polygons, bounding boxes, segmentation masks, track paths) and MP4 encoding."""
 
 from __future__ import annotations
 
@@ -9,21 +9,30 @@ from typing import Any
 
 from its_package.schemas import RoiRegion
 
+# Distinct high-contrast BGR palette per Track ID
+TRACK_COLORS_BGR: tuple[tuple[int, int, int], ...] = (
+    (0, 107, 255),    # Orange
+    (22, 204, 132),   # Lime green
+    (255, 191, 0),    # Deep sky cyan
+    (180, 105, 255),  # Pink / Magenta
+    (0, 215, 255),    # Amber / Gold
+    (255, 144, 30),   # Electric blue
+    (113, 179, 60),   # Emerald
+    (204, 50, 153),   # Violet
+    (80, 127, 255),   # Coral
+    (208, 224, 64),   # Turquoise
+)
 
-def draw_annotations_on_frame(
-    frame: Any,
+
+def _draw_roi_polygons(
+    annotated: Any,
     rois: Sequence[RoiRegion],
     scaled_polygons: dict[str, list[tuple[float, float]]],
-    detections: Sequence[dict[str, Any]],
-    class_counts: Sequence[tuple[str, int]] | None = None,
-) -> Any:
-    """Return a copy of ``frame`` annotated with polygon ROIs, bounding boxes, and live counts."""
+) -> None:
+    """Overlay enabled lime-green polygon ROIs onto ``annotated`` in-place."""
     import cv2
     import numpy as np
 
-    annotated = frame.copy()
-
-    # 1. Draw enabled polygon ROIs in lime green (BGR: 22, 204, 132)
     overlay = annotated.copy()
     for roi in rois:
         pts = scaled_polygons.get(roi.id)
@@ -34,7 +43,13 @@ def draw_annotations_on_frame(
         cv2.polylines(annotated, [poly_np], isClosed=True, color=(13, 163, 101), thickness=2)
 
         ax, ay = int(round(pts[0][0])), max(22, int(round(pts[0][1])) - 8)
-        cv2.rectangle(annotated, (ax, ay - 18), (ax + max(90, len(roi.name) * 9), ay + 4), (34, 38, 43), -1)
+        cv2.rectangle(
+            annotated,
+            (ax, ay - 18),
+            (ax + max(90, len(roi.name) * 9), ay + 4),
+            (34, 38, 43),
+            -1,
+        )
         cv2.putText(
             annotated,
             roi.name,
@@ -48,7 +63,44 @@ def draw_annotations_on_frame(
 
     cv2.addWeighted(overlay, 0.16, annotated, 0.84, 0, annotated)
 
-    # 2. Draw YOLO detections in orange (BGR: 0, 107, 255) with labels
+
+def _draw_hud_bar(annotated: Any, summary: str) -> None:
+    """Draw a top-left dark HUD banner with an orange accent stripe."""
+    import cv2
+
+    if not summary:
+        return
+    (sw, sh), _ = cv2.getTextSize(summary, cv2.FONT_HERSHEY_SIMPLEX, 0.62, 2)
+    pad_x, pad_y = 14, 10
+    box_x1, box_y1 = 14, 14
+    box_x2, box_y2 = box_x1 + sw + pad_x * 2 + 6, box_y1 + sh + pad_y * 2
+    cv2.rectangle(annotated, (box_x1, box_y1), (box_x2, box_y2), (28, 24, 22), -1)
+    cv2.rectangle(annotated, (box_x1, box_y1), (box_x1 + 5, box_y2), (0, 107, 255), -1)
+    cv2.putText(
+        annotated,
+        summary,
+        (box_x1 + 5 + pad_x, box_y2 - pad_y),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.62,
+        (255, 255, 255),
+        2,
+        cv2.LINE_AA,
+    )
+
+
+def draw_annotations_on_frame(
+    frame: Any,
+    rois: Sequence[RoiRegion],
+    scaled_polygons: dict[str, list[tuple[float, float]]],
+    detections: Sequence[dict[str, Any]],
+    class_counts: Sequence[tuple[str, int]] | None = None,
+) -> Any:
+    """Return a copy of ``frame`` annotated with polygon ROIs, bounding boxes, and live counts."""
+    import cv2
+
+    annotated = frame.copy()
+    _draw_roi_polygons(annotated, rois, scaled_polygons)
+
     for det in detections:
         x1, y1, x2, y2 = [int(round(v)) for v in det["bbox_xyxy"]]
         cls_name = str(det.get("class_name", "object"))
@@ -75,25 +127,106 @@ def draw_annotations_on_frame(
             cv2.LINE_AA,
         )
 
-    # 3. Draw live cumulative class counts HUD on top of the frame
     if class_counts:
         summary = "  |  ".join(f"{name}: {count}" for name, count in class_counts)
-        (sw, sh), _ = cv2.getTextSize(summary, cv2.FONT_HERSHEY_SIMPLEX, 0.62, 2)
-        pad_x, pad_y = 14, 10
-        box_x1, box_y1 = 14, 14
-        box_x2, box_y2 = box_x1 + sw + pad_x * 2 + 6, box_y1 + sh + pad_y * 2
-        cv2.rectangle(annotated, (box_x1, box_y1), (box_x2, box_y2), (28, 24, 22), -1)
-        cv2.rectangle(annotated, (box_x1, box_y1), (box_x1 + 5, box_y2), (0, 107, 255), -1)
+        _draw_hud_bar(annotated, summary)
+
+    return annotated
+
+
+def draw_tracking_annotations_on_frame(
+    frame: Any,
+    rois: Sequence[RoiRegion],
+    scaled_polygons: dict[str, list[tuple[float, float]]],
+    detections: Sequence[dict[str, Any]],
+    track_paths: dict[int, list[tuple[int, int]]],
+    *,
+    draw_trajectories: bool = True,
+    mask_alpha: float = 0.45,
+    hud_summary: str | None = None,
+) -> Any:
+    """Annotate frame with colored per-track segmentation masks, trajectory lines, and Track IDs.
+
+    Does not draw bounding boxes; each tracked vehicle inside an ROI is rendered with its own
+    deterministic color mask, movement trail polyline, and ``ID #<id>`` badge above the mask.
+    """
+    import cv2
+    import numpy as np
+
+    annotated = frame.copy()
+    _draw_roi_polygons(annotated, rois, scaled_polygons)
+
+    mask_overlay = annotated.copy()
+    label_specs: list[tuple[int, int, str, tuple[int, int, int]]] = []
+
+    for det in detections:
+        track_id = int(det.get("track_id") or 0)
+        color = TRACK_COLORS_BGR[(max(1, track_id) - 1) % len(TRACK_COLORS_BGR)]
+        cls_name = str(det.get("class_name", "vehicle"))
+
+        mask_poly = det.get("mask_polygon")
+        if mask_poly is not None and len(mask_poly) >= 3:
+            poly_np = np.array(
+                [[int(round(px)), int(round(py))] for px, py in mask_poly],
+                dtype=np.int32,
+            )
+            cv2.fillPoly(mask_overlay, [poly_np], color)
+            cv2.polylines(annotated, [poly_np], isClosed=True, color=color, thickness=2)
+            min_y_idx = int(np.argmin(poly_np[:, 1]))
+            label_x = int(poly_np[min_y_idx, 0])
+            label_y = int(poly_np[min_y_idx, 1])
+        else:
+            # Fallback elliptical mask inside bbox when model output has no mask contour
+            x1, y1, x2, y2 = [int(round(v)) for v in det["bbox_xyxy"]]
+            cx = (x1 + x2) // 2
+            cy = (y1 + y2) // 2
+            rx = max(4, (x2 - x1) // 2)
+            ry = max(4, (y2 - y1) // 2)
+            cv2.ellipse(mask_overlay, (cx, cy), (rx, ry), 0, 0, 360, color, -1)
+            cv2.ellipse(annotated, (cx, cy), (rx, ry), 0, 0, 360, color, 2)
+            label_x = cx
+            label_y = y1
+
+        label_specs.append((label_x, label_y, f"ID #{track_id} · {cls_name}", color))
+
+    alpha = min(0.9, max(0.1, float(mask_alpha)))
+    cv2.addWeighted(mask_overlay, alpha, annotated, 1.0 - alpha, 0, annotated)
+
+    # Draw trajectory lines for all active tracked vehicles
+    if draw_trajectories:
+        for track_id, pts in track_paths.items():
+            if len(pts) < 2:
+                continue
+            color = TRACK_COLORS_BGR[(max(1, track_id) - 1) % len(TRACK_COLORS_BGR)]
+            pts_np = np.array(pts, dtype=np.int32).reshape((-1, 1, 2))
+            cv2.polylines(annotated, [pts_np], isClosed=False, color=color, thickness=2, lineType=cv2.LINE_AA)
+            cv2.circle(annotated, pts[-1], 4, color, -1, cv2.LINE_AA)
+
+    # Draw Track ID badges on top of segmentation masks
+    for lx, ly, label, color in label_specs:
+        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.48, 1)
+        box_x = max(4, lx - tw // 2 - 4)
+        box_y_bot = max(th + 8, ly - 4)
+        cv2.rectangle(
+            annotated,
+            (box_x, box_y_bot - th - 6),
+            (box_x + tw + 8, box_y_bot),
+            color,
+            -1,
+        )
         cv2.putText(
             annotated,
-            summary,
-            (box_x1 + 5 + pad_x, box_y2 - pad_y),
+            label,
+            (box_x + 4, box_y_bot - 4),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.62,
+            0.48,
             (255, 255, 255),
-            2,
+            1,
             cv2.LINE_AA,
         )
+
+    if hud_summary:
+        _draw_hud_bar(annotated, hud_summary)
 
     return annotated
 

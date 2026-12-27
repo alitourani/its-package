@@ -44,6 +44,20 @@ export function formatReportAsMarkdown(report: ToolReport): string {
     .map((r) => `| ${r.roiName} (${r.kind}) | ${r.inbound} | ${r.outbound} | ${r.total} |`)
     .join('\n');
 
+  const trackSection =
+    report.trackSummaries && report.trackSummaries.length > 0
+      ? [
+          '',
+          '## Tracked Vehicles Inside ROI',
+          '| Track ID | Class | ROI Zone | Frames Tracked | Avg Confidence |',
+          '| --- | --- | --- | ---: | ---: |',
+          ...report.trackSummaries.map(
+            (t) =>
+              `| #${t.trackId} | ${t.vehicleClass} | ${t.roiName} | ${t.framesTracked} | ${(t.avgConfidence * 100).toFixed(0)}% |`
+          ),
+        ]
+      : [];
+
   return [
     `# ITS Vision Report — ${report.toolName}`,
     '',
@@ -62,6 +76,7 @@ export function formatReportAsMarkdown(report: ToolReport): string {
     '| ROI | Inbound | Outbound | Total |',
     '| --- | ---: | ---: | ---: |',
     roiRows,
+    ...trackSection,
     '',
   ].join('\n');
 }

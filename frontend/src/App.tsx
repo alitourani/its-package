@@ -3,7 +3,11 @@ import { Header } from './components/Header';
 import { ReportSection } from './components/ReportSection';
 import { ToolsSection } from './components/ToolsSection';
 import { VideoPlayerSection } from './components/VideoPlayerSection';
-import { checkBackendHealth, runTrafficCountPipeline } from './services/apiClient';
+import {
+  checkBackendHealth,
+  runTrafficCountPipeline,
+  runVehicleTrackingPipeline,
+} from './services/apiClient';
 import type {
   BackendConnectionConfig,
   Point2D,
@@ -11,6 +15,7 @@ import type {
   ToolId,
   ToolReport,
   TrafficCountConfig,
+  VehicleTrackingConfig,
   VideoSource,
 } from './types/its';
 import { getPresetPlayableUrl, VIDEO_PRESETS } from './utils/videoPresets';
@@ -22,6 +27,19 @@ const DEFAULT_TRAFFIC_CONFIG: TrafficCountConfig = {
   frameStride: 1,
   targetClasses: ['car', 'truck', 'bus', 'pedestrian'],
   rois: [],
+};
+
+const DEFAULT_TRACKING_CONFIG: VehicleTrackingConfig = {
+  modelVariant: 'yoloe-2026-n',
+  confidenceThreshold: 0.25,
+  iouThreshold: 0.5,
+  frameStride: 1,
+  targetClasses: ['car', 'truck', 'bus', 'pedestrian'],
+  rois: [],
+  maxAgeFrames: 15,
+  trailLength: 30,
+  drawTrajectories: true,
+  maskAlpha: 0.45,
 };
 
 export const App: React.FC = () => {
@@ -40,8 +58,11 @@ export const App: React.FC = () => {
   });
   const [activeTool, setActiveTool] = useState<ToolId>('traffic-count');
 
+  const [sharedRois, setSharedRois] = useState<RoiRegion[]>([]);
   const [trafficConfig, setTrafficConfig] =
     useState<TrafficCountConfig>(DEFAULT_TRAFFIC_CONFIG);
+  const [trackingConfig, setTrackingConfig] =
+    useState<VehicleTrackingConfig>(DEFAULT_TRACKING_CONFIG);
 
   const [isRunning, setIsRunning] = useState(false);
   const [progressPct, setProgressPct] = useState(0);
@@ -59,15 +80,22 @@ export const App: React.FC = () => {
         }
       })
       .catch(() => {
-        // Keep demo mode when local Python REST API is not running
+        // Keep browser-onnx mode when local Python REST API is not running
       });
     return () => {
       cancelled = true;
     };
   }, []);
 
+  const handleRoisChange = (nextRois: RoiRegion[]) => {
+    setSharedRois(nextRois);
+    setTrafficConfig((prev) => ({ ...prev, rois: nextRois }));
+    setTrackingConfig((prev) => ({ ...prev, rois: nextRois }));
+    setRunError(null);
+  };
+
   const handleCreateRoi = (points: Point2D[]) => {
-    const idx = trafficConfig.rois.length + 1;
+    const idx = sharedRois.length + 1;
     const newRoi: RoiRegion = {
       id: `roi-${Date.now()}`,
       name: `ROI Zone ${idx}`,
@@ -77,12 +105,7 @@ export const App: React.FC = () => {
       color: '#65a30d',
       enabled: true,
     };
-    setTrafficConfig((prev) => ({
-      ...prev,
-      rois: [...prev.rois, newRoi],
-    }));
-    setRunError(null);
-    setActiveTool('traffic-count');
+    handleRoisChange([...sharedRois, newRoi]);
   };
 
   const handleRunTrafficCount = async () => {
@@ -96,7 +119,7 @@ export const App: React.FC = () => {
         mode: backend.mode,
         baseUrl: backend.baseUrl,
         source,
-        config: trafficConfig,
+        config: { ...trafficConfig, rois: sharedRois },
         onProgress: setProgressPct,
       });
       setReports((prev) => [report, ...prev]);
@@ -108,6 +131,36 @@ export const App: React.FC = () => {
     } finally {
       setIsRunning(false);
     }
+  };
+
+  const handleRunVehicleTracking = async () => {
+    if (!source) return;
+    setIsRunning(true);
+    setProgressPct(0);
+    setRunError(null);
+
+    try {
+      const report = await runVehicleTrackingPipeline({
+        mode: backend.mode,
+        baseUrl: backend.baseUrl,
+        source,
+        config: { ...trackingConfig, rois: sharedRois },
+        onProgress: setProgressPct,
+      });
+      setReports((prev) => [report, ...prev]);
+      setSelectedReportId(report.id);
+    } catch (err) {
+      setRunError(
+        err instanceof Error ? err.message : 'Failed to run Vehicle Tracking pipeline.'
+      );
+    } finally {
+      setIsRunning(false);
+    }
+  };
+
+  const handleSelectTool = (tool: ToolId) => {
+    setActiveTool(tool);
+    setRunError(null);
   };
 
   const handleDeleteReport = (id: string) => {
@@ -136,7 +189,7 @@ export const App: React.FC = () => {
             <VideoPlayerSection
               source={source}
               onSelectSource={setSource}
-              rois={trafficConfig.rois}
+              rois={sharedRois}
               onCreateRoi={handleCreateRoi}
             />
           </div>
@@ -145,11 +198,20 @@ export const App: React.FC = () => {
           <div className="section-frame">
             <ToolsSection
               activeTool={activeTool}
-              onSelectTool={setActiveTool}
-              trafficConfig={trafficConfig}
+              onSelectTool={handleSelectTool}
+              trafficConfig={{ ...trafficConfig, rois: sharedRois }}
               onChangeTrafficConfig={setTrafficConfig}
+              trackingConfig={{ ...trackingConfig, rois: sharedRois }}
+              onChangeTrackingConfig={setTrackingConfig}
+              onChangeRois={handleRoisChange}
               onRunTrafficCount={handleRunTrafficCount}
-              onResetTrafficConfig={() => setTrafficConfig(DEFAULT_TRAFFIC_CONFIG)}
+              onRunVehicleTracking={handleRunVehicleTracking}
+              onResetTrafficConfig={() =>
+                setTrafficConfig({ ...DEFAULT_TRAFFIC_CONFIG, rois: sharedRois })
+              }
+              onResetTrackingConfig={() =>
+                setTrackingConfig({ ...DEFAULT_TRACKING_CONFIG, rois: sharedRois })
+              }
               isRunning={isRunning}
               progressPct={progressPct}
               hasSource={Boolean(source)}
@@ -157,7 +219,7 @@ export const App: React.FC = () => {
             />
           </div>
 
-          {/* Section 3: Reports & Export */}
+          {/* Section 3: Pipeline Output */}
           <div className="section-frame">
             <ReportSection
               reports={reports}

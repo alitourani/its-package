@@ -61,6 +61,34 @@ class TrafficCountRequest(CamelModel):
     config: TrafficCountConfig
 
 
+class VehicleTrackingConfig(CamelModel):
+    model_variant: YoloeModelVariant = "yoloe-2026-n"
+    confidence_threshold: float = Field(default=0.25, ge=0.05, le=0.99)
+    iou_threshold: float = Field(default=0.50, ge=0.05, le=0.99)
+    frame_stride: Literal[1, 2, 5] = 1
+    target_classes: list[VehicleClass] = Field(
+        default_factory=lambda: ["car", "truck", "bus", "pedestrian"]
+    )
+    rois: list[RoiRegion] = Field(default_factory=list)
+    max_age_frames: int = Field(default=15, ge=1, le=180)
+    trail_length: int = Field(default=30, ge=2, le=200)
+    draw_trajectories: bool = True
+    mask_alpha: float = Field(default=0.45, ge=0.1, le=0.9)
+
+
+class VehicleTrackingRequest(CamelModel):
+    source: VideoSourcePayload
+    config: VehicleTrackingConfig
+
+
+class TrackSummary(CamelModel):
+    track_id: int
+    vehicle_class: VehicleClass
+    roi_name: str
+    frames_tracked: int
+    avg_confidence: float
+
+
 class ClassCountBreakdown(CamelModel):
     vehicle_class: VehicleClass
     inbound: int = 0
@@ -80,7 +108,7 @@ class RoiCountBreakdown(CamelModel):
 
 class ToolReport(CamelModel):
     id: str
-    tool_id: Literal["traffic-count"] = "traffic-count"
+    tool_id: Literal["traffic-count", "vehicle-tracking"] = "traffic-count"
     tool_name: str = "Traffic Count"
     created_at: str
     source_label: str
@@ -90,6 +118,7 @@ class ToolReport(CamelModel):
     processed_video_url: str | None = None
     class_breakdown: list[ClassCountBreakdown]
     roi_breakdown: list[RoiCountBreakdown]
+    track_summaries: list[TrackSummary] = Field(default_factory=list)
     notes: str | None = None
 
 

@@ -148,8 +148,13 @@ def extract_detections_from_result(
     else:
         id_list = [None] * len(xyxy_list)
 
+    masks_obj = getattr(result, "masks", None)
+    masks_xy = getattr(masks_obj, "xy", None) if masks_obj is not None else None
+
     detections: list[dict[str, Any]] = []
-    for bbox, cls_idx_raw, conf_raw, track_id in zip(xyxy_list, cls_list, conf_list, id_list):
+    for idx, (bbox, cls_idx_raw, conf_raw, track_id) in enumerate(
+        zip(xyxy_list, cls_list, conf_list, id_list)
+    ):
         cls_idx = int(cls_idx_raw)
         if isinstance(names_map, dict):
             class_name = str(names_map.get(cls_idx, cls_idx)).lower()
@@ -158,12 +163,18 @@ def extract_detections_from_result(
         else:
             class_name = str(cls_idx).lower()
 
+        mask_polygon: list[list[float]] | None = None
+        if masks_xy is not None and idx < len(masks_xy):
+            poly = masks_xy[idx]
+            mask_polygon = poly.tolist() if hasattr(poly, "tolist") else list(poly)
+
         detections.append(
             {
                 "track_id": track_id,
                 "class_name": class_name,
                 "confidence": float(conf_raw),
                 "bbox_xyxy": [float(v) for v in bbox],
+                "mask_polygon": mask_polygon,
             }
         )
     return detections

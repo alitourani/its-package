@@ -1,15 +1,26 @@
 import React from 'react';
-import { BarChart3 } from 'lucide-react';
-import type { ToolId, TrafficCountConfig } from '../types/its';
+import { BarChart3, GitBranch } from 'lucide-react';
+import type {
+  RoiRegion,
+  ToolId,
+  TrafficCountConfig,
+  VehicleTrackingConfig,
+} from '../types/its';
 import { TrafficCountConfigPanel } from './tools/TrafficCountConfigPanel';
+import { VehicleTrackingConfigPanel } from './tools/VehicleTrackingConfigPanel';
 
 interface ToolsSectionProps {
   activeTool: ToolId;
   onSelectTool: (tool: ToolId) => void;
   trafficConfig: TrafficCountConfig;
   onChangeTrafficConfig: (next: TrafficCountConfig) => void;
+  trackingConfig: VehicleTrackingConfig;
+  onChangeTrackingConfig: (next: VehicleTrackingConfig) => void;
+  onChangeRois: (next: RoiRegion[]) => void;
   onRunTrafficCount: () => void;
+  onRunVehicleTracking: () => void;
   onResetTrafficConfig: () => void;
+  onResetTrackingConfig: () => void;
   isRunning: boolean;
   progressPct: number;
   hasSource: boolean;
@@ -28,6 +39,12 @@ const TOOL_TABS: {
     badgeText: 'Active v1',
     icon: <BarChart3 size={16} />,
   },
+  {
+    id: 'vehicle-tracking',
+    label: 'Vehicle Tracking',
+    badgeText: 'Active',
+    icon: <GitBranch size={16} />,
+  },
 ];
 
 export const ToolsSection: React.FC<ToolsSectionProps> = ({
@@ -35,8 +52,13 @@ export const ToolsSection: React.FC<ToolsSectionProps> = ({
   onSelectTool,
   trafficConfig,
   onChangeTrafficConfig,
+  trackingConfig,
+  onChangeTrackingConfig,
+  onChangeRois,
   onRunTrafficCount,
+  onRunVehicleTracking,
   onResetTrafficConfig,
+  onResetTrackingConfig,
   isRunning,
   progressPct,
   hasSource,
@@ -86,8 +108,23 @@ export const ToolsSection: React.FC<ToolsSectionProps> = ({
           <TrafficCountConfigPanel
             config={trafficConfig}
             onChange={onChangeTrafficConfig}
+            onChangeRois={onChangeRois}
             onRun={onRunTrafficCount}
             onReset={onResetTrafficConfig}
+            isRunning={isRunning}
+            progressPct={progressPct}
+            hasSource={hasSource}
+            errorMsg={errorMsg}
+          />
+        )}
+
+        {activeTool === 'vehicle-tracking' && (
+          <VehicleTrackingConfigPanel
+            config={trackingConfig}
+            onChange={onChangeTrackingConfig}
+            onChangeRois={onChangeRois}
+            onRun={onRunVehicleTracking}
+            onReset={onResetTrackingConfig}
             isRunning={isRunning}
             progressPct={progressPct}
             hasSource={hasSource}

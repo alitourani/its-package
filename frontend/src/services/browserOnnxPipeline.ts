@@ -5,17 +5,29 @@ import type {
   RoiCountBreakdown,
   RoiRegion,
   ToolReport,
+  TrackSummary,
   TrafficCountConfig,
   VehicleClass,
+  VehicleTrackingConfig,
   VideoSource,
 } from '../types/its';
 
 const MODEL_INPUT_SIZE = 960;
-const ONNX_CLASSES: VehicleClass[] = [
-  'car',
-  'truck',
-  'bus',
-  'pedestrian',
+const PROTO_SIZE = 240;
+const MASK_DIM = 32;
+const ONNX_CLASSES: VehicleClass[] = ['car', 'truck', 'bus', 'pedestrian'];
+
+const TRACK_COLORS_RGB: [number, number, number][] = [
+  [255, 107, 0],   // Orange
+  [132, 204, 22],  // Lime green
+  [0, 191, 255],   // Deep sky cyan
+  [255, 105, 180], // Pink
+  [255, 215, 0],   // Amber
+  [30, 144, 255],  // Electric blue
+  [60, 179, 113],  // Emerald
+  [153, 50, 204],  // Violet
+  [255, 127, 80],  // Coral
+  [64, 224, 208],  // Turquoise
 ];
 
 let sessionPromise: Promise<ort.InferenceSession> | null = null;
@@ -30,7 +42,7 @@ async function getOrCreateOnnxSession(): Promise<ort.InferenceSession> {
   if (!sessionPromise) {
     sessionPromise = (async () => {
       ort.env.wasm.wasmPaths = resolvePublicAssetUrl('ort/');
-      // Single-threaded WASM avoids SharedArrayBuffer requirements on GitHub Pages (no COOP/COEP headers)
+      // Single-threaded WASM avoids SharedArrayBuffer requirements on GitHub Pages
       ort.env.wasm.numThreads = 1;
 
       const modelUrl = resolvePublicAssetUrl('models/yoloe-26n-seg.onnx');
@@ -56,6 +68,12 @@ interface RawDetection {
   y1: number;
   x2: number;
   y2: number;
+  /** Bounding box in 960x960 letterbox space for slicing 240x240 prototype masks */
+  lx1: number;
+  ly1: number;
+  lx2: number;
+  ly2: number;
+  maskCoeffs?: Float32Array;
   className: VehicleClass;
   confidence: number;
   trackId?: number;
@@ -96,12 +114,21 @@ function applyNms(detections: RawDetection[], iouThreshold: number): RawDetectio
 class BrowserVehicleTracker {
   private nextId = 1;
   private tracks = new Map<number, { box: RawDetection; missed: number }>();
+  private readonly maxMissed: number;
+
+  constructor(maxMissed = 12) {
+    this.maxMissed = maxMissed;
+  }
+
+  hasTrack(trackId: number): boolean {
+    return this.tracks.has(trackId);
+  }
 
   assignIds(detections: RawDetection[]): RawDetection[] {
     if (detections.length === 0) {
       for (const [tid, state] of this.tracks.entries()) {
         state.missed += 1;
-        if (state.missed > 12) this.tracks.delete(tid);
+        if (state.missed > this.maxMissed) this.tracks.delete(tid);
       }
       return detections;
     }
@@ -150,7 +177,7 @@ class BrowserVehicleTracker {
     for (const [tid, state] of this.tracks.entries()) {
       if (!matched.has(tid)) {
         state.missed += 1;
-        if (state.missed > 12) this.tracks.delete(tid);
+        if (state.missed > this.maxMissed) this.tracks.delete(tid);
       }
     }
 
@@ -158,7 +185,13 @@ class BrowserVehicleTracker {
   }
 }
 
-function pointInPolygon(x: number, y: number, poly: Point2D[], width: number, height: number): boolean {
+function pointInPolygon(
+  x: number,
+  y: number,
+  poly: Point2D[],
+  width: number,
+  height: number
+): boolean {
   const n = poly.length;
   if (n < 3) return false;
   let inside = false;
@@ -181,18 +214,12 @@ function pointInPolygon(x: number, y: number, poly: Point2D[], width: number, he
   return inside;
 }
 
-function drawAnnotatedFrame(
+function drawRoiPolygonsOnCanvas(
   ctx: CanvasRenderingContext2D,
-  video: HTMLVideoElement,
   width: number,
   height: number,
-  rois: RoiRegion[],
-  detections: RawDetection[],
-  classCounts: { label: string; count: number }[]
+  rois: RoiRegion[]
 ): void {
-  ctx.drawImage(video, 0, 0, width, height);
-
-  // Draw enabled polygon ROIs
   for (const roi of rois) {
     if (roi.points.length < 3) continue;
     ctx.save();
@@ -202,7 +229,7 @@ function drawAnnotatedFrame(
       ctx.lineTo(roi.points[i].x * width, roi.points[i].y * height);
     }
     ctx.closePath();
-    ctx.fillStyle = 'rgba(132, 204, 22, 0.18)';
+    ctx.fillStyle = 'rgba(132, 204, 22, 0.16)';
     ctx.fill();
     ctx.lineWidth = 2.5;
     ctx.strokeStyle = '#65a30d';
@@ -218,8 +245,39 @@ function drawAnnotatedFrame(
     ctx.fillText(roi.name, ax + 6, ay - 2);
     ctx.restore();
   }
+}
 
-  // Draw YOLO bounding boxes & labels
+function drawHudOnCanvas(ctx: CanvasRenderingContext2D, summary: string): void {
+  if (!summary) return;
+  ctx.save();
+  ctx.font = '700 14px Roboto, sans-serif';
+  const textW = ctx.measureText(summary).width;
+  const padX = 12;
+  const boxX = 12;
+  const boxY = 12;
+  const boxW = textW + padX * 2 + 5;
+  const boxH = 30;
+  ctx.fillStyle = 'rgba(22, 24, 28, 0.86)';
+  ctx.fillRect(boxX, boxY, boxW, boxH);
+  ctx.fillStyle = '#ff6b00';
+  ctx.fillRect(boxX, boxY, 5, boxH);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(summary, boxX + 5 + padX, boxY + 20);
+  ctx.restore();
+}
+
+function drawAnnotatedFrame(
+  ctx: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  width: number,
+  height: number,
+  rois: RoiRegion[],
+  detections: RawDetection[],
+  classCounts: { label: string; count: number }[]
+): void {
+  ctx.drawImage(video, 0, 0, width, height);
+  drawRoiPolygonsOnCanvas(ctx, width, height, rois);
+
   for (const det of detections) {
     const bw = det.x2 - det.x1;
     const bh = det.y2 - det.y1;
@@ -242,25 +300,175 @@ function drawAnnotatedFrame(
     ctx.restore();
   }
 
-  // Draw live cumulative class counts HUD on top of the frame
   if (classCounts.length > 0) {
-    const summary = classCounts.map((c) => `${c.label}: ${c.count}`).join('  |  ');
+    drawHudOnCanvas(
+      ctx,
+      classCounts.map((c) => `${c.label}: ${c.count}`).join('  |  ')
+    );
+  }
+}
+
+function drawTrackingFrame(
+  ctx: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  width: number,
+  height: number,
+  rois: RoiRegion[],
+  detections: RawDetection[],
+  protoData: Float32Array | null,
+  maskCanvas: HTMLCanvasElement,
+  maskCtx: CanvasRenderingContext2D,
+  padX: number,
+  padY: number,
+  nw: number,
+  nh: number,
+  scale: number,
+  outScale: number,
+  maskAlpha: number,
+  trackPaths: Map<number, { x: number; y: number }[]>,
+  drawTrajectories: boolean,
+  hudSummary: string
+): Map<number, { cx: number; cy: number }> {
+  ctx.drawImage(video, 0, 0, width, height);
+  drawRoiPolygonsOnCanvas(ctx, width, height, rois);
+
+  const maskImg = maskCtx.createImageData(PROTO_SIZE, PROTO_SIZE);
+  const imgBuf = maskImg.data;
+  const protoPlane = PROTO_SIZE * PROTO_SIZE;
+  const alphaByte = Math.round(Math.min(0.9, Math.max(0.1, maskAlpha)) * 255);
+  const protoRatio = MODEL_INPUT_SIZE / PROTO_SIZE; // 4
+
+  const maskCentroids = new Map<number, { cx: number; cy: number }>();
+  const labelSpecs: { x: number; y: number; text: string; rgb: [number, number, number] }[] = [];
+
+  for (const det of detections) {
+    const tid = det.trackId ?? 1;
+    const rgb = TRACK_COLORS_RGB[(Math.max(1, tid) - 1) % TRACK_COLORS_RGB.length];
+
+    let sumX = 0;
+    let sumY = 0;
+    let fgCount = 0;
+    let minFgY = height;
+
+    if (protoData && det.maskCoeffs) {
+      const mx1 = Math.max(0, Math.floor(det.lx1 / protoRatio));
+      const my1 = Math.max(0, Math.floor(det.ly1 / protoRatio));
+      const mx2 = Math.min(PROTO_SIZE - 1, Math.ceil(det.lx2 / protoRatio));
+      const my2 = Math.min(PROTO_SIZE - 1, Math.ceil(det.ly2 / protoRatio));
+      const coeffs = det.maskCoeffs;
+
+      for (let my = my1; my <= my2; my += 1) {
+        for (let mx = mx1; mx <= mx2; mx += 1) {
+          const pIdx = my * PROTO_SIZE + mx;
+          let logit = 0;
+          for (let k = 0; k < MASK_DIM; k += 1) {
+            logit += coeffs[k] * protoData[k * protoPlane + pIdx];
+          }
+          if (logit > 0) {
+            const rgbaIdx = pIdx * 4;
+            imgBuf[rgbaIdx] = rgb[0];
+            imgBuf[rgbaIdx + 1] = rgb[1];
+            imgBuf[rgbaIdx + 2] = rgb[2];
+            imgBuf[rgbaIdx + 3] = alphaByte;
+
+            const ox = ((mx * protoRatio - padX) / scale) * outScale;
+            const oy = ((my * protoRatio - padY) / scale) * outScale;
+            sumX += ox;
+            sumY += oy;
+            fgCount += 1;
+            if (oy < minFgY) minFgY = oy;
+          }
+        }
+      }
+    }
+
+    const cx = fgCount > 0 ? sumX / fgCount : (det.x1 + det.x2) / 2;
+    const cy = fgCount > 0 ? sumY / fgCount : (det.y1 + det.y2) / 2;
+    const topY = fgCount > 0 ? minFgY : det.y1;
+    maskCentroids.set(tid, { cx, cy });
+
+    if (fgCount === 0) {
+      // Fallback elliptical semantic area if prototype mask has zero active pixels
+      ctx.save();
+      ctx.fillStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${maskAlpha})`;
+      ctx.beginPath();
+      ctx.ellipse(
+        cx,
+        cy,
+        Math.max(4, (det.x2 - det.x1) / 2),
+        Math.max(4, (det.y2 - det.y1) / 2),
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+      ctx.restore();
+    }
+
+    labelSpecs.push({
+      x: cx,
+      y: topY,
+      text: `ID #${tid} · ${det.className}`,
+      rgb,
+    });
+  }
+
+  // Composite all segmentation masks cleanly in one un-letterboxed drawImage pass
+  maskCtx.putImageData(maskImg, 0, 0);
+  ctx.drawImage(
+    maskCanvas,
+    padX / protoRatio,
+    padY / protoRatio,
+    nw / protoRatio,
+    nh / protoRatio,
+    0,
+    0,
+    width,
+    height
+  );
+
+  // Draw track trajectory lines across frames
+  if (drawTrajectories) {
+    for (const [tid, pts] of trackPaths.entries()) {
+      if (pts.length < 2) continue;
+      const rgb = TRACK_COLORS_RGB[(Math.max(1, tid) - 1) % TRACK_COLORS_RGB.length];
+      ctx.save();
+      ctx.strokeStyle = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+      ctx.lineWidth = 2.5;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i += 1) {
+        ctx.lineTo(pts[i].x, pts[i].y);
+      }
+      ctx.stroke();
+
+      const last = pts[pts.length - 1];
+      ctx.fillStyle = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+      ctx.beginPath();
+      ctx.arc(last.x, last.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // Draw Track ID badges on top of segmentation masks
+  for (const spec of labelSpecs) {
     ctx.save();
-    ctx.font = '700 14px Roboto, sans-serif';
-    const textW = ctx.measureText(summary).width;
-    const padX = 12;
-    const boxX = 12;
-    const boxY = 12;
-    const boxW = textW + padX * 2 + 5;
-    const boxH = 30;
-    ctx.fillStyle = 'rgba(22, 24, 28, 0.86)';
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-    ctx.fillStyle = '#ff6b00';
-    ctx.fillRect(boxX, boxY, 5, boxH);
+    ctx.font = '700 12px Roboto, sans-serif';
+    const textW = ctx.measureText(spec.text).width;
+    const bx = Math.max(4, spec.x - textW / 2 - 5);
+    const by = Math.max(20, spec.y - 4);
+    ctx.fillStyle = `rgb(${spec.rgb[0]}, ${spec.rgb[1]}, ${spec.rgb[2]})`;
+    ctx.fillRect(bx, by - 17, textW + 10, 17);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(summary, boxX + 5 + padX, boxY + 20);
+    ctx.fillText(spec.text, bx + 5, by - 4);
     ctx.restore();
   }
+
+  drawHudOnCanvas(ctx, hudSummary);
+  return maskCentroids;
 }
 
 function pickSupportedRecorderMime(): string | undefined {
@@ -300,24 +508,48 @@ function seekVideo(video: HTMLVideoElement, timeSec: number): Promise<void> {
   });
 }
 
-/**
- * Runs YOLOE-26 Nano ONNX directly in the browser via onnxruntime-web,
- * counts vehicles crossing enabled polygon ROIs, and records an annotated WebM proof video.
- */
-export async function runBrowserOnnxTrafficCount(
+interface SharedPipelineContext {
+  effectiveRois: RoiRegion[];
+  allowedClasses: VehicleClass[];
+  allowedSet: Set<VehicleClass>;
+  session: ort.InferenceSession;
+  video: HTMLVideoElement;
+  outW: number;
+  outH: number;
+  outCanvas: HTMLCanvasElement;
+  outCtx: CanvasRenderingContext2D;
+  prepCtx: CanvasRenderingContext2D;
+  scale: number;
+  nw: number;
+  nh: number;
+  padX: number;
+  padY: number;
+  outScale: number;
+  timestamps: number[];
+  recorder: MediaRecorder | null;
+  recordedChunks: Blob[];
+  mimeType: string | undefined;
+  floatBuffer: Float32Array;
+  inputName: string;
+  output0Name: string;
+  output1Name: string | undefined;
+}
+
+async function initSharedOnnxContext(
   source: VideoSource,
-  config: TrafficCountConfig,
+  rois: RoiRegion[],
+  targetClasses: VehicleClass[],
+  frameStride: 1 | 2 | 5,
   onProgress?: (pct: number) => void
-): Promise<ToolReport> {
-  const effectiveRois = config.rois.filter((roi) => roi.enabled && roi.points.length >= 3);
+): Promise<SharedPipelineContext> {
+  const effectiveRois = rois.filter((roi) => roi.enabled && roi.points.length >= 3);
   if (effectiveRois.length === 0) {
     throw new Error(
-      'No enabled polygon Region of Interest (ROI) is defined. Please draw at least one polygon ROI on the video before running Traffic Count.'
+      'No enabled polygon Region of Interest (ROI) is defined. Please draw at least one polygon ROI on the video before running this tool.'
     );
   }
 
-  const allowedClasses =
-    config.targetClasses.length > 0 ? config.targetClasses : (['car'] as VehicleClass[]);
+  const allowedClasses = targetClasses.length > 0 ? targetClasses : (['car'] as VehicleClass[]);
   const allowedSet = new Set<VehicleClass>(allowedClasses);
 
   onProgress?.(5);
@@ -329,7 +561,6 @@ export async function runBrowserOnnxTrafficCount(
   const vh = video.videoHeight || 720;
   const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 10;
 
-  // Output canvas size (cap to 960px wide for smooth browser MediaRecorder encoding)
   const outScale = vw > 960 ? 960 / vw : 1;
   const outW = Math.round(vw * outScale);
   const outH = Math.round(vh * outScale);
@@ -340,7 +571,6 @@ export async function runBrowserOnnxTrafficCount(
   const outCtx = outCanvas.getContext('2d');
   if (!outCtx) throw new Error('Unable to acquire 2D canvas context.');
 
-  // Preprocessing 960x960 letterbox canvas
   const prepCanvas = document.createElement('canvas');
   prepCanvas.width = MODEL_INPUT_SIZE;
   prepCanvas.height = MODEL_INPUT_SIZE;
@@ -353,8 +583,7 @@ export async function runBrowserOnnxTrafficCount(
   const padX = Math.floor((MODEL_INPUT_SIZE - nw) / 2);
   const padY = Math.floor((MODEL_INPUT_SIZE - nh) / 2);
 
-  // Sample timestamps across the clip according to frameStride (1x / 2x / 5x)
-  const stepSec = 0.2 * config.frameStride;
+  const stepSec = 0.2 * frameStride;
   const maxSamples = 90;
   const timestamps: number[] = [];
   for (let t = 0; t < duration && timestamps.length < maxSamples; t += stepSec) {
@@ -362,7 +591,6 @@ export async function runBrowserOnnxTrafficCount(
   }
   if (timestamps.length === 0) timestamps.push(0);
 
-  // Start recording annotated output frames into a playable WebM Blob
   const mimeType = pickSupportedRecorderMime();
   let recorder: MediaRecorder | null = null;
   const recordedChunks: Blob[] = [];
@@ -375,170 +603,168 @@ export async function runBrowserOnnxTrafficCount(
     recorder.start(250);
   }
 
-  const tracker = new BrowserVehicleTracker();
-  const countedKeysPerRoi = new Map<string, Set<string>>();
-  for (const roi of effectiveRois) countedKeysPerRoi.set(roi.id, new Set());
-  const trackLastY = new Map<string, number>();
+  return {
+    effectiveRois,
+    allowedClasses,
+    allowedSet,
+    session,
+    video,
+    outW,
+    outH,
+    outCanvas,
+    outCtx,
+    prepCtx,
+    scale,
+    nw,
+    nh,
+    padX,
+    padY,
+    outScale,
+    timestamps,
+    recorder,
+    recordedChunks,
+    mimeType,
+    floatBuffer: new Float32Array(3 * MODEL_INPUT_SIZE * MODEL_INPUT_SIZE),
+    inputName: session.inputNames[0] || 'images',
+    output0Name: session.outputNames[0] || 'output0',
+    output1Name: session.outputNames[1],
+  };
+}
 
-  const classInbound = new Map<VehicleClass, number>();
-  const classOutbound = new Map<VehicleClass, number>();
-  const classConfs = new Map<VehicleClass, number[]>();
-  for (const cls of allowedClasses) {
-    classInbound.set(cls, 0);
-    classOutbound.set(cls, 0);
-    classConfs.set(cls, []);
+async function runFrameInference(
+  ctx: SharedPipelineContext,
+  timeSec: number,
+  confThreshold: number,
+  iouThreshold: number,
+  extractMasks: boolean
+): Promise<{ detections: RawDetection[]; protoData: Float32Array | null }> {
+  await seekVideo(ctx.video, timeSec);
+
+  ctx.prepCtx.fillStyle = 'rgb(114, 114, 114)';
+  ctx.prepCtx.fillRect(0, 0, MODEL_INPUT_SIZE, MODEL_INPUT_SIZE);
+  ctx.prepCtx.drawImage(ctx.video, ctx.padX, ctx.padY, ctx.nw, ctx.nh);
+
+  let imgData: ImageData;
+  try {
+    imgData = ctx.prepCtx.getImageData(0, 0, MODEL_INPUT_SIZE, MODEL_INPUT_SIZE);
+  } catch {
+    if (ctx.recorder && ctx.recorder.state !== 'inactive') ctx.recorder.stop();
+    throw new Error(
+      'Browser blocked pixel access on this remote MP4 URL (missing CORS headers). Use a preset video, upload the MP4 file, or switch to Python REST API mode.'
+    );
   }
 
-  const roiInbound = new Map<string, number>();
-  const roiOutbound = new Map<string, number>();
-  for (const roi of effectiveRois) {
-    roiInbound.set(roi.id, 0);
-    roiOutbound.set(roi.id, 0);
-  }
-
-  const floatBuffer = new Float32Array(3 * MODEL_INPUT_SIZE * MODEL_INPUT_SIZE);
   const pixelCount = MODEL_INPUT_SIZE * MODEL_INPUT_SIZE;
-  const inputName = session.inputNames[0] || 'images';
-  const outputName = session.outputNames[0] || 'output0';
-
-  for (let idx = 0; idx < timestamps.length; idx += 1) {
-    await seekVideo(video, timestamps[idx]);
-
-    prepCtx.fillStyle = 'rgb(114, 114, 114)';
-    prepCtx.fillRect(0, 0, MODEL_INPUT_SIZE, MODEL_INPUT_SIZE);
-    prepCtx.drawImage(video, padX, padY, nw, nh);
-
-    let imgData: ImageData;
-    try {
-      imgData = prepCtx.getImageData(0, 0, MODEL_INPUT_SIZE, MODEL_INPUT_SIZE);
-    } catch {
-      if (recorder && recorder.state !== 'inactive') recorder.stop();
-      throw new Error(
-        'Browser blocked pixel access on this remote MP4 URL (missing CORS headers). Use a preset video, upload the MP4 file, or switch to Python REST API mode.'
-      );
-    }
-
-    const rgba = imgData.data;
-    for (let p = 0; p < pixelCount; p += 1) {
-      const base = p * 4;
-      floatBuffer[p] = rgba[base] / 255;
-      floatBuffer[pixelCount + p] = rgba[base + 1] / 255;
-      floatBuffer[2 * pixelCount + p] = rgba[base + 2] / 255;
-    }
-
-    const inputTensor = new ort.Tensor('float32', floatBuffer, [
-      1,
-      3,
-      MODEL_INPUT_SIZE,
-      MODEL_INPUT_SIZE,
-    ]);
-    const outputs = await session.run({ [inputName]: inputTensor });
-    const out0 = outputs[outputName];
-    const data = out0.data as Float32Array;
-    const numAnchors = out0.dims[2] || 18900;
-
-    const rawCandidates: RawDetection[] = [];
-    for (let a = 0; a < numAnchors; a += 1) {
-      let bestScore = 0;
-      let bestClsIdx = -1;
-      for (let c = 0; c < ONNX_CLASSES.length; c += 1) {
-        const s = data[(4 + c) * numAnchors + a];
-        if (s > bestScore) {
-          bestScore = s;
-          bestClsIdx = c;
-        }
-      }
-
-      if (bestClsIdx === -1 || bestScore < config.confidenceThreshold) continue;
-      const clsName = ONNX_CLASSES[bestClsIdx];
-      if (!allowedSet.has(clsName)) continue;
-
-      const cx = data[a];
-      const cy = data[numAnchors + a];
-      const bw = data[2 * numAnchors + a];
-      const bh = data[3 * numAnchors + a];
-
-      // Convert letterboxed 960x960 coords -> output canvas coords (outW x outH)
-      const x1 = Math.max(0, ((cx - bw / 2 - padX) / scale) * outScale);
-      const y1 = Math.max(0, ((cy - bh / 2 - padY) / scale) * outScale);
-      const x2 = Math.min(outW, ((cx + bw / 2 - padX) / scale) * outScale);
-      const y2 = Math.min(outH, ((cy + bh / 2 - padY) / scale) * outScale);
-      if (x2 <= x1 || y2 <= y1) continue;
-
-      rawCandidates.push({
-        x1,
-        y1,
-        x2,
-        y2,
-        className: clsName,
-        confidence: bestScore,
-      });
-    }
-
-    const nmsDetections = applyNms(rawCandidates, config.iouThreshold);
-    const tracked = tracker.assignIds(nmsDetections);
-
-    for (const det of tracked) {
-      const anchorX = (det.x1 + det.x2) / 2;
-      const anchorY = det.y2 - 0.15 * Math.max(0, det.y2 - det.y1);
-      const trackKey = `track-${det.trackId}`;
-      const prevY = trackLastY.get(trackKey);
-      trackLastY.set(trackKey, anchorY);
-
-      for (const roi of effectiveRois) {
-        const seen = countedKeysPerRoi.get(roi.id)!;
-        if (seen.has(trackKey)) continue;
-        if (pointInPolygon(anchorX, anchorY, roi.points, outW, outH)) {
-          seen.add(trackKey);
-          const dir: 'inbound' | 'outbound' =
-            roi.direction === 'inbound'
-              ? 'inbound'
-              : roi.direction === 'outbound'
-              ? 'outbound'
-              : prevY === undefined || anchorY >= prevY
-              ? 'inbound'
-              : 'outbound';
-
-          if (dir === 'inbound') {
-            roiInbound.set(roi.id, (roiInbound.get(roi.id) || 0) + 1);
-            classInbound.set(det.className, (classInbound.get(det.className) || 0) + 1);
-          } else {
-            roiOutbound.set(roi.id, (roiOutbound.get(roi.id) || 0) + 1);
-            classOutbound.set(det.className, (classOutbound.get(det.className) || 0) + 1);
-          }
-          classConfs.get(det.className)?.push(det.confidence);
-        }
-      }
-    }
-
-    const liveCounts = allowedClasses.map((cls) => ({
-      label: cls.charAt(0).toUpperCase() + cls.slice(1),
-      count: (classInbound.get(cls) || 0) + (classOutbound.get(cls) || 0),
-    }));
-    drawAnnotatedFrame(outCtx, video, outW, outH, effectiveRois, tracked, liveCounts);
-    // Yield briefly so captureStream captures the newly painted frame
-    await new Promise((r) => setTimeout(r, 40));
-
-    onProgress?.(15 + Math.round(((idx + 1) / timestamps.length) * 82));
+  const rgba = imgData.data;
+  for (let p = 0; p < pixelCount; p += 1) {
+    const base = p * 4;
+    ctx.floatBuffer[p] = rgba[base] / 255;
+    ctx.floatBuffer[pixelCount + p] = rgba[base + 1] / 255;
+    ctx.floatBuffer[2 * pixelCount + p] = rgba[base + 2] / 255;
   }
 
-  let processedVideoUrl: string | undefined;
-  if (recorder && recorder.state !== 'inactive') {
-    processedVideoUrl = await new Promise<string | undefined>((resolve) => {
-      recorder!.onstop = () => {
-        if (recordedChunks.length > 0) {
-          const blob = new Blob(recordedChunks, { type: mimeType || 'video/webm' });
-          resolve(URL.createObjectURL(blob));
-        } else {
-          resolve(undefined);
-        }
-      };
-      recorder!.stop();
+  const inputTensor = new ort.Tensor('float32', ctx.floatBuffer, [
+    1,
+    3,
+    MODEL_INPUT_SIZE,
+    MODEL_INPUT_SIZE,
+  ]);
+  const outputs = await ctx.session.run({ [ctx.inputName]: inputTensor });
+  const out0 = outputs[ctx.output0Name];
+  const data = out0.data as Float32Array;
+  const numChannels = out0.dims[1] || 40;
+  const numAnchors = out0.dims[2] || 18900;
+  const hasMaskCoeffs = extractMasks && numChannels >= 4 + ONNX_CLASSES.length + MASK_DIM;
+
+  const rawCandidates: RawDetection[] = [];
+  for (let a = 0; a < numAnchors; a += 1) {
+    let bestScore = 0;
+    let bestClsIdx = -1;
+    for (let c = 0; c < ONNX_CLASSES.length; c += 1) {
+      const s = data[(4 + c) * numAnchors + a];
+      if (s > bestScore) {
+        bestScore = s;
+        bestClsIdx = c;
+      }
+    }
+
+    if (bestClsIdx === -1 || bestScore < confThreshold) continue;
+    const clsName = ONNX_CLASSES[bestClsIdx];
+    if (!ctx.allowedSet.has(clsName)) continue;
+
+    const cx = data[a];
+    const cy = data[numAnchors + a];
+    const bw = data[2 * numAnchors + a];
+    const bh = data[3 * numAnchors + a];
+
+    const lx1 = Math.max(0, cx - bw / 2);
+    const ly1 = Math.max(0, cy - bh / 2);
+    const lx2 = Math.min(MODEL_INPUT_SIZE, cx + bw / 2);
+    const ly2 = Math.min(MODEL_INPUT_SIZE, cy + bh / 2);
+
+    const x1 = Math.max(0, ((lx1 - ctx.padX) / ctx.scale) * ctx.outScale);
+    const y1 = Math.max(0, ((ly1 - ctx.padY) / ctx.scale) * ctx.outScale);
+    const x2 = Math.min(ctx.outW, ((lx2 - ctx.padX) / ctx.scale) * ctx.outScale);
+    const y2 = Math.min(ctx.outH, ((ly2 - ctx.padY) / ctx.scale) * ctx.outScale);
+    if (x2 <= x1 || y2 <= y1) continue;
+
+    let maskCoeffs: Float32Array | undefined;
+    if (hasMaskCoeffs) {
+      maskCoeffs = new Float32Array(MASK_DIM);
+      const maskStartChannel = 4 + ONNX_CLASSES.length;
+      for (let k = 0; k < MASK_DIM; k += 1) {
+        maskCoeffs[k] = data[(maskStartChannel + k) * numAnchors + a];
+      }
+    }
+
+    rawCandidates.push({
+      x1,
+      y1,
+      x2,
+      y2,
+      lx1,
+      ly1,
+      lx2,
+      ly2,
+      maskCoeffs,
+      className: clsName,
+      confidence: bestScore,
     });
   }
 
-  onProgress?.(100);
+  const detections = applyNms(rawCandidates, iouThreshold);
+  const protoData =
+    extractMasks && ctx.output1Name && outputs[ctx.output1Name]
+      ? (outputs[ctx.output1Name].data as Float32Array)
+      : null;
 
+  return { detections, protoData };
+}
+
+async function finalizeRecording(ctx: SharedPipelineContext): Promise<string | undefined> {
+  if (!ctx.recorder || ctx.recorder.state === 'inactive') return undefined;
+  return new Promise<string | undefined>((resolve) => {
+    ctx.recorder!.onstop = () => {
+      if (ctx.recordedChunks.length > 0) {
+        const blob = new Blob(ctx.recordedChunks, { type: ctx.mimeType || 'video/webm' });
+        resolve(URL.createObjectURL(blob));
+      } else {
+        resolve(undefined);
+      }
+    };
+    ctx.recorder!.stop();
+  });
+}
+
+function buildBreakdowns(
+  allowedClasses: VehicleClass[],
+  effectiveRois: RoiRegion[],
+  classInbound: Map<VehicleClass, number>,
+  classOutbound: Map<VehicleClass, number>,
+  classConfs: Map<VehicleClass, number[]>,
+  roiInbound: Map<string, number>,
+  roiOutbound: Map<string, number>
+): { classBreakdown: ClassCountBreakdown[]; roiBreakdown: RoiCountBreakdown[] } {
   const classBreakdown: ClassCountBreakdown[] = allowedClasses
     .map((vehicleClass) => {
       const inbound = classInbound.get(vehicleClass) || 0;
@@ -571,6 +797,112 @@ export async function runBrowserOnnxTrafficCount(
     };
   });
 
+  return { classBreakdown, roiBreakdown };
+}
+
+/**
+ * Runs YOLOE-26 Nano ONNX Traffic Count directly in the browser via onnxruntime-web.
+ */
+export async function runBrowserOnnxTrafficCount(
+  source: VideoSource,
+  config: TrafficCountConfig,
+  onProgress?: (pct: number) => void
+): Promise<ToolReport> {
+  const ctx = await initSharedOnnxContext(
+    source,
+    config.rois,
+    config.targetClasses,
+    config.frameStride,
+    onProgress
+  );
+
+  const tracker = new BrowserVehicleTracker();
+  const countedKeysPerRoi = new Map<string, Set<string>>();
+  for (const roi of ctx.effectiveRois) countedKeysPerRoi.set(roi.id, new Set());
+  const trackLastY = new Map<string, number>();
+
+  const classInbound = new Map<VehicleClass, number>();
+  const classOutbound = new Map<VehicleClass, number>();
+  const classConfs = new Map<VehicleClass, number[]>();
+  for (const cls of ctx.allowedClasses) {
+    classInbound.set(cls, 0);
+    classOutbound.set(cls, 0);
+    classConfs.set(cls, []);
+  }
+
+  const roiInbound = new Map<string, number>();
+  const roiOutbound = new Map<string, number>();
+  for (const roi of ctx.effectiveRois) {
+    roiInbound.set(roi.id, 0);
+    roiOutbound.set(roi.id, 0);
+  }
+
+  for (let idx = 0; idx < ctx.timestamps.length; idx += 1) {
+    const { detections } = await runFrameInference(
+      ctx,
+      ctx.timestamps[idx],
+      config.confidenceThreshold,
+      config.iouThreshold,
+      false
+    );
+    const tracked = tracker.assignIds(detections);
+
+    for (const det of tracked) {
+      const anchorX = (det.x1 + det.x2) / 2;
+      const anchorY = det.y2 - 0.15 * Math.max(0, det.y2 - det.y1);
+      const trackKey = `track-${det.trackId}`;
+      const prevY = trackLastY.get(trackKey);
+      trackLastY.set(trackKey, anchorY);
+
+      for (const roi of ctx.effectiveRois) {
+        const seen = countedKeysPerRoi.get(roi.id)!;
+        if (seen.has(trackKey)) continue;
+        if (pointInPolygon(anchorX, anchorY, roi.points, ctx.outW, ctx.outH)) {
+          seen.add(trackKey);
+          const dir: 'inbound' | 'outbound' =
+            roi.direction === 'inbound'
+              ? 'inbound'
+              : roi.direction === 'outbound'
+              ? 'outbound'
+              : prevY === undefined || anchorY >= prevY
+              ? 'inbound'
+              : 'outbound';
+
+          if (dir === 'inbound') {
+            roiInbound.set(roi.id, (roiInbound.get(roi.id) || 0) + 1);
+            classInbound.set(det.className, (classInbound.get(det.className) || 0) + 1);
+          } else {
+            roiOutbound.set(roi.id, (roiOutbound.get(roi.id) || 0) + 1);
+            classOutbound.set(det.className, (classOutbound.get(det.className) || 0) + 1);
+          }
+          classConfs.get(det.className)?.push(det.confidence);
+        }
+      }
+    }
+
+    const liveCounts = ctx.allowedClasses.map((cls) => ({
+      label: cls.charAt(0).toUpperCase() + cls.slice(1),
+      count: (classInbound.get(cls) || 0) + (classOutbound.get(cls) || 0),
+    }));
+    drawAnnotatedFrame(ctx.outCtx, ctx.video, ctx.outW, ctx.outH, ctx.effectiveRois, tracked, liveCounts);
+    await new Promise((r) => setTimeout(r, 40));
+
+    onProgress?.(15 + Math.round(((idx + 1) / ctx.timestamps.length) * 82));
+  }
+
+  const processedVideoUrl = await finalizeRecording(ctx);
+  onProgress?.(100);
+
+  const { classBreakdown, roiBreakdown } = buildBreakdowns(
+    ctx.allowedClasses,
+    ctx.effectiveRois,
+    classInbound,
+    classOutbound,
+    classConfs,
+    roiInbound,
+    roiOutbound
+  );
+
   return {
     id: `rpt-${Date.now()}`,
     toolId: 'traffic-count',
@@ -582,9 +914,218 @@ export async function runBrowserOnnxTrafficCount(
     processedVideoUrl,
     executionMode: 'browser-onnx',
     modelName: 'YOLOE-26N (ONNX Web)',
-    rois: effectiveRois,
+    rois: ctx.effectiveRois,
     classBreakdown,
     roiBreakdown,
-    notes: `Processed ${timestamps.length} sampled frames in browser using YOLOE-26n ONNX (${MODEL_INPUT_SIZE}x${MODEL_INPUT_SIZE}).`,
+    notes: `Processed ${ctx.timestamps.length} sampled frames in browser using YOLOE-26n ONNX (${MODEL_INPUT_SIZE}x${MODEL_INPUT_SIZE}).`,
+  };
+}
+
+/**
+ * Runs YOLOE-26 Nano ONNX Vehicle Tracking in the browser:
+ * segments vehicles inside enabled polygon ROIs with distinct per-ID colors,
+ * renders trajectory paths across frames, and labels each mask with its Track ID.
+ */
+export async function runBrowserOnnxVehicleTracking(
+  source: VideoSource,
+  config: VehicleTrackingConfig,
+  onProgress?: (pct: number) => void
+): Promise<ToolReport> {
+  const ctx = await initSharedOnnxContext(
+    source,
+    config.rois,
+    config.targetClasses,
+    config.frameStride,
+    onProgress
+  );
+
+  const maskCanvas = document.createElement('canvas');
+  maskCanvas.width = PROTO_SIZE;
+  maskCanvas.height = PROTO_SIZE;
+  const maskCtx = maskCanvas.getContext('2d');
+  if (!maskCtx) throw new Error('Unable to acquire segmentation mask canvas context.');
+
+  const tracker = new BrowserVehicleTracker(config.maxAgeFrames);
+  const trackPaths = new Map<number, { x: number; y: number }[]>();
+  const trackLastY = new Map<number, number>();
+  const trackMeta = new Map<
+    number,
+    { vehicleClass: VehicleClass; roiName: string; framesTracked: number; confidences: number[] }
+  >();
+
+  const countedKeysPerRoi = new Map<string, Set<number>>();
+  for (const roi of ctx.effectiveRois) countedKeysPerRoi.set(roi.id, new Set());
+
+  const classInbound = new Map<VehicleClass, number>();
+  const classOutbound = new Map<VehicleClass, number>();
+  const classConfs = new Map<VehicleClass, number[]>();
+  for (const cls of ctx.allowedClasses) {
+    classInbound.set(cls, 0);
+    classOutbound.set(cls, 0);
+    classConfs.set(cls, []);
+  }
+
+  const roiInbound = new Map<string, number>();
+  const roiOutbound = new Map<string, number>();
+  for (const roi of ctx.effectiveRois) {
+    roiInbound.set(roi.id, 0);
+    roiOutbound.set(roi.id, 0);
+  }
+
+  for (let idx = 0; idx < ctx.timestamps.length; idx += 1) {
+    const { detections, protoData } = await runFrameInference(
+      ctx,
+      ctx.timestamps[idx],
+      config.confidenceThreshold,
+      config.iouThreshold,
+      true
+    );
+    const tracked = tracker.assignIds(detections);
+
+    const inRoiDetections: RawDetection[] = [];
+    const activeIdsThisFrame = new Set<number>();
+
+    for (const det of tracked) {
+      const cx = (det.x1 + det.x2) / 2;
+      const cy = (det.y1 + det.y2) / 2;
+
+      const matchingRoi = ctx.effectiveRois.find((roi) =>
+        pointInPolygon(cx, cy, roi.points, ctx.outW, ctx.outH)
+      );
+      if (!matchingRoi) continue;
+
+      const tid = det.trackId ?? 1;
+      inRoiDetections.push(det);
+      activeIdsThisFrame.add(tid);
+
+      const prevY = trackLastY.get(tid);
+      trackLastY.set(tid, cy);
+
+      let meta = trackMeta.get(tid);
+      if (!meta) {
+        meta = {
+          vehicleClass: det.className,
+          roiName: matchingRoi.name,
+          framesTracked: 0,
+          confidences: [],
+        };
+        trackMeta.set(tid, meta);
+      }
+      meta.framesTracked += 1;
+      meta.confidences.push(det.confidence);
+
+      const seen = countedKeysPerRoi.get(matchingRoi.id)!;
+      if (!seen.has(tid)) {
+        seen.add(tid);
+        const dir: 'inbound' | 'outbound' =
+          matchingRoi.direction === 'inbound'
+            ? 'inbound'
+            : matchingRoi.direction === 'outbound'
+            ? 'outbound'
+            : prevY === undefined || cy >= prevY
+            ? 'inbound'
+            : 'outbound';
+        if (dir === 'inbound') {
+          roiInbound.set(matchingRoi.id, (roiInbound.get(matchingRoi.id) || 0) + 1);
+          classInbound.set(det.className, (classInbound.get(det.className) || 0) + 1);
+        } else {
+          roiOutbound.set(matchingRoi.id, (roiOutbound.get(matchingRoi.id) || 0) + 1);
+          classOutbound.set(det.className, (classOutbound.get(det.className) || 0) + 1);
+        }
+        classConfs.get(det.className)?.push(det.confidence);
+      }
+    }
+
+    for (const tid of trackPaths.keys()) {
+      if (!activeIdsThisFrame.has(tid) && !tracker.hasTrack(tid)) {
+        trackPaths.delete(tid);
+      }
+    }
+
+    const activePaths = new Map<number, { x: number; y: number }[]>();
+    for (const det of inRoiDetections) {
+      const tid = det.trackId ?? 1;
+      const existing = trackPaths.get(tid) || [];
+      activePaths.set(tid, existing);
+    }
+
+    const hudSummary = `Active Tracks: ${inRoiDetections.length}  |  Unique Tracked: ${trackMeta.size}`;
+    const centroids = drawTrackingFrame(
+      ctx.outCtx,
+      ctx.video,
+      ctx.outW,
+      ctx.outH,
+      ctx.effectiveRois,
+      inRoiDetections,
+      protoData,
+      maskCanvas,
+      maskCtx,
+      ctx.padX,
+      ctx.padY,
+      ctx.nw,
+      ctx.nh,
+      ctx.scale,
+      ctx.outScale,
+      config.maskAlpha,
+      activePaths,
+      config.drawTrajectories,
+      hudSummary
+    );
+
+    // Append mask centroids to trajectory history for subsequent frames
+    for (const [tid, pos] of centroids.entries()) {
+      const path = trackPaths.get(tid) || [];
+      path.push({ x: pos.cx, y: pos.cy });
+      if (path.length > config.trailLength) {
+        path.splice(0, path.length - config.trailLength);
+      }
+      trackPaths.set(tid, path);
+    }
+
+    await new Promise((r) => setTimeout(r, 40));
+    onProgress?.(15 + Math.round(((idx + 1) / ctx.timestamps.length) * 82));
+  }
+
+  const processedVideoUrl = await finalizeRecording(ctx);
+  onProgress?.(100);
+
+  const { classBreakdown, roiBreakdown } = buildBreakdowns(
+    ctx.allowedClasses,
+    ctx.effectiveRois,
+    classInbound,
+    classOutbound,
+    classConfs,
+    roiInbound,
+    roiOutbound
+  );
+
+  const trackSummaries: TrackSummary[] = Array.from(trackMeta.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([trackId, meta]) => ({
+      trackId,
+      vehicleClass: meta.vehicleClass,
+      roiName: meta.roiName,
+      framesTracked: meta.framesTracked,
+      avgConfidence: Number(
+        (meta.confidences.reduce((acc, v) => acc + v, 0) / meta.confidences.length).toFixed(2)
+      ),
+    }));
+
+  return {
+    id: `rpt-${Date.now()}`,
+    toolId: 'vehicle-tracking',
+    toolName: 'Vehicle Tracking',
+    createdAt: new Date().toISOString(),
+    sourceLabel: source.label,
+    sourceType: source.type,
+    sourceUrl: source.url,
+    processedVideoUrl,
+    executionMode: 'browser-onnx',
+    modelName: 'YOLOE-26N-SEG (ONNX Web)',
+    rois: ctx.effectiveRois,
+    classBreakdown,
+    roiBreakdown,
+    trackSummaries,
+    notes: `Segmented and tracked ${trackSummaries.length} unique vehicle(s) across ${ctx.timestamps.length} sampled frames in browser.`,
   };
 }

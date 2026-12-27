@@ -1,16 +1,17 @@
 import React from 'react';
-import { Play, RotateCcw, Trash2 } from 'lucide-react';
+import { Play, RotateCcw } from 'lucide-react';
 import type {
-  RoiDirection,
   RoiRegion,
   TrafficCountConfig,
   VehicleClass,
   YoloeModelVariant,
 } from '../../types/its';
+import { RoiListPanel } from './RoiListPanel';
 
 interface TrafficCountConfigPanelProps {
   config: TrafficCountConfig;
   onChange: (next: TrafficCountConfig) => void;
+  onChangeRois: (next: RoiRegion[]) => void;
   onRun: () => void;
   onReset: () => void;
   isRunning: boolean;
@@ -19,18 +20,18 @@ interface TrafficCountConfigPanelProps {
   errorMsg: string | null;
 }
 
-const VEHICLE_CLASS_OPTIONS: { id: VehicleClass; label: string }[] = [
+export const VEHICLE_CLASS_OPTIONS: { id: VehicleClass; label: string }[] = [
   { id: 'car', label: 'Car' },
   { id: 'truck', label: 'Truck' },
   { id: 'bus', label: 'Bus' },
   { id: 'pedestrian', label: 'Pedestrian' },
 ];
 
-const MODEL_OPTIONS: { id: YoloeModelVariant; label: string }[] = [
+export const MODEL_OPTIONS: { id: YoloeModelVariant; label: string }[] = [
   { id: 'yoloe-2026-n', label: 'YOLOE 2026 Nano (Web ONNX & Python)' },
 ];
 
-const STRIDE_OPTIONS: { value: 1 | 2 | 5; label: string }[] = [
+export const STRIDE_OPTIONS: { value: 1 | 2 | 5; label: string }[] = [
   { value: 1, label: '1x (per frame)' },
   { value: 2, label: '2x' },
   { value: 5, label: '5x' },
@@ -39,6 +40,7 @@ const STRIDE_OPTIONS: { value: 1 | 2 | 5; label: string }[] = [
 export const TrafficCountConfigPanel: React.FC<TrafficCountConfigPanelProps> = ({
   config,
   onChange,
+  onChangeRois,
   onRun,
   onReset,
   isRunning,
@@ -52,20 +54,6 @@ export const TrafficCountConfigPanel: React.FC<TrafficCountConfigPanelProps> = (
       ? config.targetClasses.filter((c) => c !== cls)
       : [...config.targetClasses, cls];
     onChange({ ...config, targetClasses: nextClasses });
-  };
-
-  const updateRoi = (id: string, patch: Partial<RoiRegion>) => {
-    onChange({
-      ...config,
-      rois: config.rois.map((r) => (r.id === id ? { ...r, ...patch } : r)),
-    });
-  };
-
-  const removeRoi = (id: string) => {
-    onChange({
-      ...config,
-      rois: config.rois.filter((r) => r.id !== id),
-    });
   };
 
   return (
@@ -153,7 +141,7 @@ export const TrafficCountConfigPanel: React.FC<TrafficCountConfigPanelProps> = (
                   >
                     <input
                       type="radio"
-                      name="frame-stride"
+                      name="traffic-frame-stride"
                       value={opt.value}
                       checked={selected}
                       onChange={() => onChange({ ...config, frameStride: opt.value })}
@@ -187,114 +175,11 @@ export const TrafficCountConfigPanel: React.FC<TrafficCountConfigPanelProps> = (
       </div>
 
       {/* Right: Polygon Region of Interest (ROI) Configuration */}
-      <div className="subpanel col-span-6">
-        <h3 className="subpanel-title">
-          <span>Polygon Regions of Interest (ROI)</span>
-          <span className="badge badge-grey">{config.rois.length} zone(s)</span>
-        </h3>
-
-        <p
-          style={{
-            margin: '0 0 12px',
-            fontSize: 12.5,
-            fontWeight: 400,
-            color: 'var(--text-muted)',
-          }}
-        >
-          Click <strong>+ Draw Polygon ROI</strong> below the video player to mark roadway zones,
-          then manage names and flow directions here.
-        </p>
-
-        {config.rois.length === 0 ? (
-          <div
-            style={{
-              padding: '22px 16px',
-              border: '1px dashed var(--border-medium)',
-              borderRadius: 'var(--radius-sm)',
-              textAlign: 'center',
-              fontSize: 13,
-              color: 'var(--text-muted)',
-              backgroundColor: '#ffffff',
-            }}
-          >
-            No polygon ROIs configured yet. Define at least one polygon ROI by clicking{' '}
-            <strong>+ Draw Polygon ROI</strong> under the video player before running Traffic Count.
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 280, overflowY: 'auto' }}>
-            {config.rois.map((roi) => (
-              <div
-                key={roi.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                  padding: '10px 12px',
-                  backgroundColor: '#ffffff',
-                  border: '1px solid var(--border-light)',
-                  borderRadius: 'var(--radius-sm)',
-                  flexWrap: 'wrap',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 160 }}>
-                  <input
-                    type="checkbox"
-                    checked={roi.enabled}
-                    onChange={(e) => updateRoi(roi.id, { enabled: e.target.checked })}
-                    aria-label={`Enable ${roi.name}`}
-                    style={{ accentColor: '#65a30d' }}
-                  />
-                  <span
-                    style={{
-                      width: 10,
-                      height: 10,
-                      borderRadius: 99,
-                      backgroundColor: roi.color,
-                      flexShrink: 0,
-                    }}
-                  />
-                  <input
-                    type="text"
-                    className="text-input"
-                    value={roi.name}
-                    onChange={(e) => updateRoi(roi.id, { name: e.target.value })}
-                    aria-label="ROI Name"
-                    style={{ padding: '5px 8px', fontSize: 13 }}
-                  />
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span className="badge badge-grey" style={{ textTransform: 'capitalize' }}>
-                    {roi.kind} ({roi.points.length} pts)
-                  </span>
-                  <select
-                    className="select-input"
-                    value={roi.direction}
-                    onChange={(e) =>
-                      updateRoi(roi.id, { direction: e.target.value as RoiDirection })
-                    }
-                    aria-label="Counting Direction"
-                    style={{ width: 'auto', padding: '5px 8px', fontSize: 12.5 }}
-                  >
-                    <option value="bidirectional">Bidirectional</option>
-                    <option value="inbound">Inbound Only</option>
-                    <option value="outbound">Outbound Only</option>
-                  </select>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => removeRoi(roi.id)}
-                    aria-label={`Delete ${roi.name}`}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      <RoiListPanel
+        rois={config.rois}
+        onChangeRois={onChangeRois}
+        actionHint="before running Traffic Count"
+      />
 
       {/* Run & Progress Footer */}
       <div
@@ -360,7 +245,7 @@ export const TrafficCountConfigPanel: React.FC<TrafficCountConfigPanelProps> = (
           ) : (
             <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-muted)' }}>
               {hasSource
-                ? 'Ready to analyze loaded video source and push results to the Report section.'
+                ? 'Ready to analyze loaded video source and push results to Pipeline Output.'
                 : 'Load a video source in Section 1 to run Traffic Count analysis.'}
             </span>
           )}

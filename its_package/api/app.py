@@ -31,12 +31,15 @@ from its_package.models.yoloe import (
     resolve_weights_path,
 )
 from its_package.pipelines.traffic_count import count_vehicles_in_roi
+from its_package.pipelines.vehicle_tracking import track_vehicles_in_roi
 from its_package.schemas import (
     ApiErrorResponse,
     CamelModel,
     HealthResponse,
     TrafficCountConfig,
     TrafficCountRequest,
+    VehicleTrackingConfig,
+    VehicleTrackingRequest,
     YoloeModelVariant,
 )
 
@@ -212,6 +215,91 @@ def create_app(
 
             model = resolve_model(config.model_variant)
             report = count_vehicles_in_roi(
+                tmp_path,
+                config,
+                source_label=source_label or file.filename or "Uploaded Video",
+                source_type="upload",
+                execution_mode="rest-api",
+                model=model,
+                max_frames=effective_max_frames,
+                raise_on_missing_roi=True,
+                output_video_path=out_path,
+                report_id=report_id,
+            )
+            assert report is not None
+            if out_path.exists() and out_path.stat().st_size > 0:
+                base = str(request.base_url).rstrip("/")
+                report.processed_video_url = f"{base}/api/v1/outputs/{report_id}/video"
+            return JSONResponse(content=report.model_dump(by_alias=True))
+        finally:
+            await file.close()
+            if tmp_path is not None and tmp_path.exists():
+                tmp_path.unlink(missing_ok=True)
+
+    @app.post("/api/v1/pipelines/vehicle-tracking")
+    def run_vehicle_tracking_json(req: VehicleTrackingRequest, request: Request) -> JSONResponse:
+        validate_rois(req.config.rois, raise_on_missing=True)
+
+        source_ref = (
+            (req.source.file_name if req.source.type == "preset" else req.source.url)
+            or req.source.url
+            or req.source.file_name
+            or ""
+        )
+        if not source_ref:
+            raise VideoSourceError(
+                "A video URL or file path is required. For browser-local files, "
+                "use /api/v1/pipelines/vehicle-tracking/upload."
+            )
+
+        report_id = f"rpt-{int(time.time() * 1000)}"
+        out_path = outputs_root / f"{report_id}.mp4"
+
+        model = resolve_model(req.config.model_variant)
+        report = track_vehicles_in_roi(
+            source_ref,
+            req.config,
+            source_label=req.source.label,
+            source_type=req.source.type,
+            execution_mode="rest-api",
+            model=model,
+            max_frames=effective_max_frames,
+            raise_on_missing_roi=True,
+            output_video_path=out_path,
+            report_id=report_id,
+        )
+        assert report is not None
+        if out_path.exists() and out_path.stat().st_size > 0:
+            base = str(request.base_url).rstrip("/")
+            report.processed_video_url = f"{base}/api/v1/outputs/{report_id}/video"
+        return JSONResponse(content=report.model_dump(by_alias=True))
+
+    @app.post("/api/v1/pipelines/vehicle-tracking/upload")
+    async def run_vehicle_tracking_upload(
+        request: Request,
+        file: UploadFile = File(...),
+        config_json: str = Form(...),
+        source_label: str | None = Form(None),
+    ) -> JSONResponse:
+        try:
+            config = VehicleTrackingConfig.model_validate(json.loads(config_json))
+        except (json.JSONDecodeError, ValidationError) as exc:
+            raise HTTPException(status_code=422, detail=f"Invalid config_json: {exc}") from exc
+
+        validate_rois(config.rois, raise_on_missing=True)
+
+        suffix = Path(file.filename or "upload.mp4").suffix or ".mp4"
+        tmp_path: Path | None = None
+        report_id = f"rpt-{int(time.time() * 1000)}"
+        out_path = outputs_root / f"{report_id}.mp4"
+
+        try:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+                shutil.copyfileobj(file.file, tmp)
+                tmp_path = Path(tmp.name)
+
+            model = resolve_model(config.model_variant)
+            report = track_vehicles_in_roi(
                 tmp_path,
                 config,
                 source_label=source_label or file.filename or "Uploaded Video",

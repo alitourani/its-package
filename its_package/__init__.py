@@ -14,7 +14,7 @@ from its_package.models import (
     filter_model_classes,
     initialize_yoloe_model,
 )
-from its_package.pipelines import count_vehicles_in_roi
+from its_package.pipelines import count_vehicles_in_roi, track_vehicles_in_roi
 
 __all__ = [
     "MODEL_WEIGHTS_MAP",
@@ -27,5 +27,6 @@ __all__ = [
     "filter_detections_by_classes",
     "filter_model_classes",
     "initialize_yoloe_model",
+    "track_vehicles_in_roi",
     "validate_rois",
 ]

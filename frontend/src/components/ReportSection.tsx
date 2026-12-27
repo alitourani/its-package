@@ -209,7 +209,11 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
                   }}
                 >
                   <Film size={16} color="#ff6b00" />
-                  <span>Processed Output Video (YOLO Labels &amp; Bounding Boxes)</span>
+                  <span>
+                    {activeReport.toolId === 'vehicle-tracking'
+                      ? 'Processed Output Video (Segmentation Masks, Track IDs & Paths)'
+                      : 'Processed Output Video (YOLO Labels & Bounding Boxes)'}
+                  </span>
                 </div>
 
                 {activeReport.processedVideoUrl ? (
@@ -383,6 +387,45 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
                   </table>
                 </div>
               </div>
+
+              {/* Tracked Vehicles Log (Vehicle Tracking tool) */}
+              {activeReport.trackSummaries && activeReport.trackSummaries.length > 0 && (
+                <div className="col-span-12">
+                  <h3 className="subpanel-title" style={{ marginBottom: 10 }}>
+                    Tracked Vehicles Inside ROI ({activeReport.trackSummaries.length} unique IDs)
+                  </h3>
+                  <div className="data-table-wrap">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Track ID</th>
+                          <th>Class</th>
+                          <th>ROI Zone</th>
+                          <th>Frames Tracked</th>
+                          <th>Avg Confidence</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activeReport.trackSummaries.map((trk) => (
+                          <tr key={trk.trackId}>
+                            <td style={{ fontWeight: 700 }}>#{trk.trackId}</td>
+                            <td style={{ textTransform: 'capitalize', fontWeight: 500 }}>
+                              {trk.vehicleClass}
+                            </td>
+                            <td>{trk.roiName}</td>
+                            <td>{trk.framesTracked}</td>
+                            <td>
+                              <span className="badge badge-lime">
+                                {(trk.avgConfidence * 100).toFixed(0)}%
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
 
             {activeReport.notes && (

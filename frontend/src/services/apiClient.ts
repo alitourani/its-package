@@ -1,5 +1,13 @@
-import type { ToolReport, TrafficCountConfig, VideoSource } from '../types/its';
-import { runBrowserOnnxTrafficCount } from './browserOnnxPipeline';
+import type {
+  ToolReport,
+  TrafficCountConfig,
+  VehicleTrackingConfig,
+  VideoSource,
+} from '../types/its';
+import {
+  runBrowserOnnxTrafficCount,
+  runBrowserOnnxVehicleTracking,
+} from './browserOnnxPipeline';
 
 export interface HealthResponse {
   status: 'ok';
@@ -35,23 +43,14 @@ async function parseErrorDetail(response: Response): Promise<string> {
   return errText || `Backend API error (${response.status})`;
 }
 
-/**
- * Executes the Traffic Count pipeline either in the browser via YOLOE-26n ONNX
- * (`onnxruntime-web`) or via the local Python FastAPI REST API.
- */
-export async function runTrafficCountPipeline(params: {
-  mode: 'browser-onnx' | 'api';
+async function submitPipelineToRestApi<TConfig>(params: {
+  endpoint: string;
   baseUrl: string;
   source: VideoSource;
-  config: TrafficCountConfig;
+  config: TConfig;
   onProgress?: (pct: number) => void;
 }): Promise<ToolReport> {
-  const { mode, baseUrl, source, config, onProgress } = params;
-
-  if (mode === 'browser-onnx') {
-    return runBrowserOnnxTrafficCount(source, config, onProgress);
-  }
-
+  const { endpoint, baseUrl, source, config, onProgress } = params;
   onProgress?.(20);
   const cleanUrl = baseUrl.replace(/\/+$/, '');
 
@@ -62,12 +61,12 @@ export async function runTrafficCountPipeline(params: {
     formData.append('config_json', JSON.stringify(config));
     formData.append('source_label', source.label);
 
-    response = await fetch(`${cleanUrl}/api/v1/pipelines/traffic-count/upload`, {
+    response = await fetch(`${cleanUrl}${endpoint}/upload`, {
       method: 'POST',
       body: formData,
     });
   } else {
-    response = await fetch(`${cleanUrl}/api/v1/pipelines/traffic-count`, {
+    response = await fetch(`${cleanUrl}${endpoint}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -89,4 +88,43 @@ export async function runTrafficCountPipeline(params: {
 
   onProgress?.(100);
   return (await response.json()) as ToolReport;
+}
+
+/**
+ * Executes the Traffic Count pipeline via Browser ONNX or Python REST API.
+ */
+export async function runTrafficCountPipeline(params: {
+  mode: 'browser-onnx' | 'api';
+  baseUrl: string;
+  source: VideoSource;
+  config: TrafficCountConfig;
+  onProgress?: (pct: number) => void;
+}): Promise<ToolReport> {
+  if (params.mode === 'browser-onnx') {
+    return runBrowserOnnxTrafficCount(params.source, params.config, params.onProgress);
+  }
+  return submitPipelineToRestApi({
+    endpoint: '/api/v1/pipelines/traffic-count',
+    ...params,
+  });
+}
+
+/**
+ * Executes the Vehicle Tracking (segmentation masks + track paths) pipeline
+ * via Browser ONNX or Python REST API.
+ */
+export async function runVehicleTrackingPipeline(params: {
+  mode: 'browser-onnx' | 'api';
+  baseUrl: string;
+  source: VideoSource;
+  config: VehicleTrackingConfig;
+  onProgress?: (pct: number) => void;
+}): Promise<ToolReport> {
+  if (params.mode === 'browser-onnx') {
+    return runBrowserOnnxVehicleTracking(params.source, params.config, params.onProgress);
+  }
+  return submitPipelineToRestApi({
+    endpoint: '/api/v1/pipelines/vehicle-tracking',
+    ...params,
+  });
 }

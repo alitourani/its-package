@@ -37,7 +37,7 @@ export type VehicleClass = 'car' | 'truck' | 'bus' | 'pedestrian';
 
 export type YoloeModelVariant = 'yoloe-2026-n';
 
-export type ToolId = 'traffic-count' | 'vehicle-tracking' | 'license-plate';
+export type ToolId = 'traffic-count' | 'vehicle-tracking';
 
 export interface TrafficCountConfig {
   modelVariant: YoloeModelVariant;
@@ -49,19 +49,24 @@ export interface TrafficCountConfig {
 }
 
 export interface VehicleTrackingConfig {
-  trackerAlgorithm: 'bytetrack' | 'botsort' | 'deepocsort';
+  modelVariant: YoloeModelVariant;
+  confidenceThreshold: number;
+  iouThreshold: number;
+  frameStride: 1 | 2 | 5;
+  targetClasses: VehicleClass[];
+  rois: RoiRegion[];
   maxAgeFrames: number;
-  minHits: number;
+  trailLength: number;
   drawTrajectories: boolean;
-  estimateSpeedKmh: boolean;
+  maskAlpha: number;
 }
 
-export interface LicensePlateConfig {
-  detectorModel: 'yoloe-2026-lp-s' | 'yoloe-2026-lp-m';
-  ocrEngine: 'paddleocr' | 'easyocr' | 'trocr';
-  regionFormat: 'international' | 'eu' | 'us';
-  minPlateConfidence: number;
-  blurPlatesInOutput: boolean;
+export interface TrackSummary {
+  trackId: number;
+  vehicleClass: VehicleClass;
+  roiName: string;
+  framesTracked: number;
+  avgConfidence: number;
 }
 
 export interface ClassCountBreakdown {
@@ -95,6 +100,7 @@ export interface ToolReport {
   rois?: RoiRegion[];
   classBreakdown: ClassCountBreakdown[];
   roiBreakdown: RoiCountBreakdown[];
+  trackSummaries?: TrackSummary[];
   notes?: string;
 }
 
