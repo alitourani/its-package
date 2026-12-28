@@ -1,11 +1,14 @@
 import React from 'react';
-import { BarChart3, GitBranch } from 'lucide-react';
+import { BarChart3, GitBranch, ScanText } from 'lucide-react';
 import type {
+  LicensePlateConfig,
+  LicensePlateDetection,
   RoiRegion,
   ToolId,
   TrafficCountConfig,
   VehicleTrackingConfig,
 } from '../types/its';
+import { LicensePlateConfigPanel } from './tools/LicensePlateConfigPanel';
 import { TrafficCountConfigPanel } from './tools/TrafficCountConfigPanel';
 import { VehicleTrackingConfigPanel } from './tools/VehicleTrackingConfigPanel';
 
@@ -16,15 +19,20 @@ interface ToolsSectionProps {
   onChangeTrafficConfig: (next: TrafficCountConfig) => void;
   trackingConfig: VehicleTrackingConfig;
   onChangeTrackingConfig: (next: VehicleTrackingConfig) => void;
+  plateConfig: LicensePlateConfig;
+  onChangePlateConfig: (next: LicensePlateConfig) => void;
   onChangeRois: (next: RoiRegion[]) => void;
   onRunTrafficCount: () => void;
   onRunVehicleTracking: () => void;
+  onRunLicensePlate: () => void;
   onResetTrafficConfig: () => void;
   onResetTrackingConfig: () => void;
+  onResetPlateConfig: () => void;
   isRunning: boolean;
   progressPct: number;
   hasSource: boolean;
   errorMsg: string | null;
+  detectedPlates: LicensePlateDetection[];
 }
 
 const TOOL_TABS: {
@@ -45,6 +53,12 @@ const TOOL_TABS: {
     badgeText: 'Active',
     icon: <GitBranch size={16} />,
   },
+  {
+    id: 'license-plate',
+    label: 'License plate detection',
+    badgeText: 'Active',
+    icon: <ScanText size={16} />,
+  },
 ];
 
 export const ToolsSection: React.FC<ToolsSectionProps> = ({
@@ -54,15 +68,20 @@ export const ToolsSection: React.FC<ToolsSectionProps> = ({
   onChangeTrafficConfig,
   trackingConfig,
   onChangeTrackingConfig,
+  plateConfig,
+  onChangePlateConfig,
   onChangeRois,
   onRunTrafficCount,
   onRunVehicleTracking,
+  onRunLicensePlate,
   onResetTrafficConfig,
   onResetTrackingConfig,
+  onResetPlateConfig,
   isRunning,
   progressPct,
   hasSource,
   errorMsg,
+  detectedPlates,
 }) => {
   return (
     <section className="section-card" aria-labelledby="section-tools-title">
@@ -129,6 +148,21 @@ export const ToolsSection: React.FC<ToolsSectionProps> = ({
             progressPct={progressPct}
             hasSource={hasSource}
             errorMsg={errorMsg}
+          />
+        )}
+
+        {activeTool === 'license-plate' && (
+          <LicensePlateConfigPanel
+            config={plateConfig}
+            onChange={onChangePlateConfig}
+            onChangeRois={onChangeRois}
+            onRun={onRunLicensePlate}
+            onReset={onResetPlateConfig}
+            isRunning={isRunning}
+            progressPct={progressPct}
+            hasSource={hasSource}
+            errorMsg={errorMsg}
+            detectedPlates={detectedPlates}
           />
         )}
       </div>

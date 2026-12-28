@@ -225,6 +225,29 @@ def draw_tracking_annotations_on_frame(
             cv2.LINE_AA,
         )
 
+    # Highlight detected license plate rectangles inside segmented vehicle masks
+    for det in detections:
+        plate_box = det.get("plate_bbox_xyxy")
+        if not plate_box or len(plate_box) != 4:
+            continue
+        px1, py1, px2, py2 = [int(round(v)) for v in plate_box]
+        tid = int(det.get("track_id") or 0)
+        cv2.rectangle(annotated, (px1, py1), (px2, py2), (0, 215, 255), 2)
+        lp_label = f"Plate #{tid}"
+        (pw, ph), _ = cv2.getTextSize(lp_label, cv2.FONT_HERSHEY_SIMPLEX, 0.42, 1)
+        top_py = max(ph + 6, py1)
+        cv2.rectangle(annotated, (px1, top_py - ph - 5), (px1 + pw + 6, top_py), (0, 215, 255), -1)
+        cv2.putText(
+            annotated,
+            lp_label,
+            (px1 + 3, top_py - 3),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.42,
+            (22, 24, 28),
+            1,
+            cv2.LINE_AA,
+        )
+
     if hud_summary:
         _draw_hud_bar(annotated, hud_summary)
 

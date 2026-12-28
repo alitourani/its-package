@@ -210,7 +210,9 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
                 >
                   <Film size={16} color="#ff6b00" />
                   <span>
-                    {activeReport.toolId === 'vehicle-tracking'
+                    {activeReport.toolId === 'license-plate'
+                      ? 'Processed Output Video (Segmented Vehicles & Detected License Plates)'
+                      : activeReport.toolId === 'vehicle-tracking'
                       ? 'Processed Output Video (Segmentation Masks, Track IDs & Paths)'
                       : 'Processed Output Video (YOLO Labels & Bounding Boxes)'}
                   </span>
@@ -418,6 +420,61 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
                               <span className="badge badge-lime">
                                 {(trk.avgConfidence * 100).toFixed(0)}%
                               </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* Detected License Plates Log (License Plate Detection tool) */}
+              {activeReport.licensePlates && activeReport.licensePlates.length > 0 && (
+                <div className="col-span-12">
+                  <h3 className="subpanel-title" style={{ marginBottom: 10 }}>
+                    Detected License Plates Inside ROI ({activeReport.licensePlates.length})
+                  </h3>
+                  <div className="data-table-wrap">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Cropped Plate Area</th>
+                          <th>Car ID</th>
+                          <th>Time</th>
+                          <th>ROI Zone</th>
+                          <th>Contrast</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activeReport.licensePlates.map((plate) => (
+                          <tr key={plate.id}>
+                            <td>
+                              {plate.plateImageDataUrl ? (
+                                <img
+                                  src={plate.plateImageDataUrl}
+                                  alt={`Plate crop for Car #${plate.trackId}`}
+                                  style={{
+                                    height: 36,
+                                    maxWidth: 150,
+                                    objectFit: 'contain',
+                                    borderRadius: 4,
+                                    border: '1px solid var(--border-medium)',
+                                    backgroundColor: '#16181c',
+                                    display: 'block',
+                                  }}
+                                />
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                            <td>
+                              <strong>#{plate.trackId}</strong> ({plate.vehicleClass})
+                            </td>
+                            <td>{plate.videoTimeSec.toFixed(2)}s</td>
+                            <td>{plate.roiName}</td>
+                            <td>
+                              <span className="badge badge-orange">{plate.contrastScore}</span>
                             </td>
                           </tr>
                         ))}
