@@ -58,6 +58,20 @@ export function formatReportAsMarkdown(report: ToolReport): string {
         ]
       : [];
 
+  const plateSection =
+    report.licensePlates && report.licensePlates.length > 0
+      ? [
+          '',
+          '## Detected License Plates Inside ROI',
+          '| Car ID | Class | ROI Zone | Video Time | Contrast Score |',
+          '| --- | --- | --- | ---: | ---: |',
+          ...report.licensePlates.map(
+            (p) =>
+              `| #${p.trackId} | ${p.vehicleClass} | ${p.roiName} | ${p.videoTimeSec.toFixed(2)}s | ${p.contrastScore} |`
+          ),
+        ]
+      : [];
+
   return [
     `# ITS Vision Report — ${report.toolName}`,
     '',
@@ -77,6 +91,7 @@ export function formatReportAsMarkdown(report: ToolReport): string {
     '| --- | ---: | ---: | ---: |',
     roiRows,
     ...trackSection,
+    ...plateSection,
     '',
   ].join('\n');
 }

@@ -2,9 +2,11 @@ import type {
   ToolReport,
   TrafficCountConfig,
   VehicleTrackingConfig,
+  LicensePlateConfig,
   VideoSource,
 } from '../types/its';
 import {
+  runBrowserOnnxLicensePlate,
   runBrowserOnnxTrafficCount,
   runBrowserOnnxVehicleTracking,
 } from './browserOnnxPipeline';
@@ -125,6 +127,26 @@ export async function runVehicleTrackingPipeline(params: {
   }
   return submitPipelineToRestApi({
     endpoint: '/api/v1/pipelines/vehicle-tracking',
+    ...params,
+  });
+}
+
+/**
+ * Executes the License Plate Detection pipeline (classical contrast/rectangle
+ * localization inside ROI-tracked vehicle segmentation masks).
+ */
+export async function runLicensePlatePipeline(params: {
+  mode: 'browser-onnx' | 'api';
+  baseUrl: string;
+  source: VideoSource;
+  config: LicensePlateConfig;
+  onProgress?: (pct: number) => void;
+}): Promise<ToolReport> {
+  if (params.mode === 'browser-onnx') {
+    return runBrowserOnnxLicensePlate(params.source, params.config, params.onProgress);
+  }
+  return submitPipelineToRestApi({
+    endpoint: '/api/v1/pipelines/license-plate',
     ...params,
   });
 }

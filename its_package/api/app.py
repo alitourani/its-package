@@ -16,7 +16,7 @@ from typing import Any
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from its_package.exceptions import (
     InvalidClassFilterError,
@@ -30,12 +30,15 @@ from its_package.models.yoloe import (
     get_cached_yoloe_model,
     resolve_weights_path,
 )
+from its_package.pipelines.license_plate import detect_license_plates_in_roi
 from its_package.pipelines.traffic_count import count_vehicles_in_roi
 from its_package.pipelines.vehicle_tracking import track_vehicles_in_roi
 from its_package.schemas import (
     ApiErrorResponse,
     CamelModel,
     HealthResponse,
+    LicensePlateConfig,
+    LicensePlateRequest,
     TrafficCountConfig,
     TrafficCountRequest,
     VehicleTrackingConfig,
@@ -118,6 +121,95 @@ def create_app(
         payload = ApiErrorResponse(error=exc.code, detail=str(exc), result=None)
         return JSONResponse(status_code=500, content=payload.model_dump(by_alias=True))
 
+    def _run_json_pipeline(
+        req: Any,
+        request: Request,
+        runner: Callable[..., Any],
+        upload_hint: str,
+    ) -> JSONResponse:
+        validate_rois(req.config.rois, raise_on_missing=True)
+
+        source_ref = (
+            (req.source.file_name if req.source.type == "preset" else req.source.url)
+            or req.source.url
+            or req.source.file_name
+            or ""
+        )
+        if not source_ref:
+            raise VideoSourceError(
+                f"A video URL or file path is required. For browser-local files, use {upload_hint}."
+            )
+
+        report_id = f"rpt-{int(time.time() * 1000)}"
+        out_path = outputs_root / f"{report_id}.mp4"
+
+        model = resolve_model(req.config.model_variant)
+        report = runner(
+            source_ref,
+            req.config,
+            source_label=req.source.label,
+            source_type=req.source.type,
+            execution_mode="rest-api",
+            model=model,
+            max_frames=effective_max_frames,
+            raise_on_missing_roi=True,
+            output_video_path=out_path,
+            report_id=report_id,
+        )
+        assert report is not None
+        if out_path.exists() and out_path.stat().st_size > 0:
+            base = str(request.base_url).rstrip("/")
+            report.processed_video_url = f"{base}/api/v1/outputs/{report_id}/video"
+        return JSONResponse(content=report.model_dump(by_alias=True))
+
+    async def _run_upload_pipeline(
+        request: Request,
+        file: UploadFile,
+        config_json: str,
+        source_label: str | None,
+        config_cls: type[BaseModel],
+        runner: Callable[..., Any],
+    ) -> JSONResponse:
+        try:
+            config: Any = config_cls.model_validate(json.loads(config_json))
+        except (json.JSONDecodeError, ValidationError) as exc:
+            raise HTTPException(status_code=422, detail=f"Invalid config_json: {exc}") from exc
+
+        validate_rois(config.rois, raise_on_missing=True)
+
+        suffix = Path(file.filename or "upload.mp4").suffix or ".mp4"
+        tmp_path: Path | None = None
+        report_id = f"rpt-{int(time.time() * 1000)}"
+        out_path = outputs_root / f"{report_id}.mp4"
+
+        try:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+                shutil.copyfileobj(file.file, tmp)
+                tmp_path = Path(tmp.name)
+
+            model = resolve_model(config.model_variant)
+            report = runner(
+                tmp_path,
+                config,
+                source_label=source_label or file.filename or "Uploaded Video",
+                source_type="upload",
+                execution_mode="rest-api",
+                model=model,
+                max_frames=effective_max_frames,
+                raise_on_missing_roi=True,
+                output_video_path=out_path,
+                report_id=report_id,
+            )
+            assert report is not None
+            if out_path.exists() and out_path.stat().st_size > 0:
+                base = str(request.base_url).rstrip("/")
+                report.processed_video_url = f"{base}/api/v1/outputs/{report_id}/video"
+            return JSONResponse(content=report.model_dump(by_alias=True))
+        finally:
+            await file.close()
+            if tmp_path is not None and tmp_path.exists():
+                tmp_path.unlink(missing_ok=True)
+
     @app.get("/api/v1/health", response_model=HealthResponse)
     def health_check() -> JSONResponse:
         data = HealthResponse(python_version=platform.python_version())
@@ -153,41 +245,9 @@ def create_app(
 
     @app.post("/api/v1/pipelines/traffic-count")
     def run_traffic_count_json(req: TrafficCountRequest, request: Request) -> JSONResponse:
-        validate_rois(req.config.rois, raise_on_missing=True)
-
-        source_ref = (
-            (req.source.file_name if req.source.type == "preset" else req.source.url)
-            or req.source.url
-            or req.source.file_name
-            or ""
+        return _run_json_pipeline(
+            req, request, count_vehicles_in_roi, "/api/v1/pipelines/traffic-count/upload"
         )
-        if not source_ref:
-            raise VideoSourceError(
-                "A video URL or file path is required. For browser-local files, "
-                "use /api/v1/pipelines/traffic-count/upload."
-            )
-
-        report_id = f"rpt-{int(time.time() * 1000)}"
-        out_path = outputs_root / f"{report_id}.mp4"
-
-        model = resolve_model(req.config.model_variant)
-        report = count_vehicles_in_roi(
-            source_ref,
-            req.config,
-            source_label=req.source.label,
-            source_type=req.source.type,
-            execution_mode="rest-api",
-            model=model,
-            max_frames=effective_max_frames,
-            raise_on_missing_roi=True,
-            output_video_path=out_path,
-            report_id=report_id,
-        )
-        assert report is not None
-        if out_path.exists() and out_path.stat().st_size > 0:
-            base = str(request.base_url).rstrip("/")
-            report.processed_video_url = f"{base}/api/v1/outputs/{report_id}/video"
-        return JSONResponse(content=report.model_dump(by_alias=True))
 
     @app.post("/api/v1/pipelines/traffic-count/upload")
     async def run_traffic_count_upload(
@@ -196,83 +256,15 @@ def create_app(
         config_json: str = Form(...),
         source_label: str | None = Form(None),
     ) -> JSONResponse:
-        try:
-            config = TrafficCountConfig.model_validate(json.loads(config_json))
-        except (json.JSONDecodeError, ValidationError) as exc:
-            raise HTTPException(status_code=422, detail=f"Invalid config_json: {exc}") from exc
-
-        validate_rois(config.rois, raise_on_missing=True)
-
-        suffix = Path(file.filename or "upload.mp4").suffix or ".mp4"
-        tmp_path: Path | None = None
-        report_id = f"rpt-{int(time.time() * 1000)}"
-        out_path = outputs_root / f"{report_id}.mp4"
-
-        try:
-            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-                shutil.copyfileobj(file.file, tmp)
-                tmp_path = Path(tmp.name)
-
-            model = resolve_model(config.model_variant)
-            report = count_vehicles_in_roi(
-                tmp_path,
-                config,
-                source_label=source_label or file.filename or "Uploaded Video",
-                source_type="upload",
-                execution_mode="rest-api",
-                model=model,
-                max_frames=effective_max_frames,
-                raise_on_missing_roi=True,
-                output_video_path=out_path,
-                report_id=report_id,
-            )
-            assert report is not None
-            if out_path.exists() and out_path.stat().st_size > 0:
-                base = str(request.base_url).rstrip("/")
-                report.processed_video_url = f"{base}/api/v1/outputs/{report_id}/video"
-            return JSONResponse(content=report.model_dump(by_alias=True))
-        finally:
-            await file.close()
-            if tmp_path is not None and tmp_path.exists():
-                tmp_path.unlink(missing_ok=True)
+        return await _run_upload_pipeline(
+            request, file, config_json, source_label, TrafficCountConfig, count_vehicles_in_roi
+        )
 
     @app.post("/api/v1/pipelines/vehicle-tracking")
     def run_vehicle_tracking_json(req: VehicleTrackingRequest, request: Request) -> JSONResponse:
-        validate_rois(req.config.rois, raise_on_missing=True)
-
-        source_ref = (
-            (req.source.file_name if req.source.type == "preset" else req.source.url)
-            or req.source.url
-            or req.source.file_name
-            or ""
+        return _run_json_pipeline(
+            req, request, track_vehicles_in_roi, "/api/v1/pipelines/vehicle-tracking/upload"
         )
-        if not source_ref:
-            raise VideoSourceError(
-                "A video URL or file path is required. For browser-local files, "
-                "use /api/v1/pipelines/vehicle-tracking/upload."
-            )
-
-        report_id = f"rpt-{int(time.time() * 1000)}"
-        out_path = outputs_root / f"{report_id}.mp4"
-
-        model = resolve_model(req.config.model_variant)
-        report = track_vehicles_in_roi(
-            source_ref,
-            req.config,
-            source_label=req.source.label,
-            source_type=req.source.type,
-            execution_mode="rest-api",
-            model=model,
-            max_frames=effective_max_frames,
-            raise_on_missing_roi=True,
-            output_video_path=out_path,
-            report_id=report_id,
-        )
-        assert report is not None
-        if out_path.exists() and out_path.stat().st_size > 0:
-            base = str(request.base_url).rstrip("/")
-            report.processed_video_url = f"{base}/api/v1/outputs/{report_id}/video"
-        return JSONResponse(content=report.model_dump(by_alias=True))
 
     @app.post("/api/v1/pipelines/vehicle-tracking/upload")
     async def run_vehicle_tracking_upload(
@@ -281,45 +273,26 @@ def create_app(
         config_json: str = Form(...),
         source_label: str | None = Form(None),
     ) -> JSONResponse:
-        try:
-            config = VehicleTrackingConfig.model_validate(json.loads(config_json))
-        except (json.JSONDecodeError, ValidationError) as exc:
-            raise HTTPException(status_code=422, detail=f"Invalid config_json: {exc}") from exc
+        return await _run_upload_pipeline(
+            request, file, config_json, source_label, VehicleTrackingConfig, track_vehicles_in_roi
+        )
 
-        validate_rois(config.rois, raise_on_missing=True)
+    @app.post("/api/v1/pipelines/license-plate")
+    def run_license_plate_json(req: LicensePlateRequest, request: Request) -> JSONResponse:
+        return _run_json_pipeline(
+            req, request, detect_license_plates_in_roi, "/api/v1/pipelines/license-plate/upload"
+        )
 
-        suffix = Path(file.filename or "upload.mp4").suffix or ".mp4"
-        tmp_path: Path | None = None
-        report_id = f"rpt-{int(time.time() * 1000)}"
-        out_path = outputs_root / f"{report_id}.mp4"
-
-        try:
-            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-                shutil.copyfileobj(file.file, tmp)
-                tmp_path = Path(tmp.name)
-
-            model = resolve_model(config.model_variant)
-            report = track_vehicles_in_roi(
-                tmp_path,
-                config,
-                source_label=source_label or file.filename or "Uploaded Video",
-                source_type="upload",
-                execution_mode="rest-api",
-                model=model,
-                max_frames=effective_max_frames,
-                raise_on_missing_roi=True,
-                output_video_path=out_path,
-                report_id=report_id,
-            )
-            assert report is not None
-            if out_path.exists() and out_path.stat().st_size > 0:
-                base = str(request.base_url).rstrip("/")
-                report.processed_video_url = f"{base}/api/v1/outputs/{report_id}/video"
-            return JSONResponse(content=report.model_dump(by_alias=True))
-        finally:
-            await file.close()
-            if tmp_path is not None and tmp_path.exists():
-                tmp_path.unlink(missing_ok=True)
+    @app.post("/api/v1/pipelines/license-plate/upload")
+    async def run_license_plate_upload(
+        request: Request,
+        file: UploadFile = File(...),
+        config_json: str = Form(...),
+        source_label: str | None = Form(None),
+    ) -> JSONResponse:
+        return await _run_upload_pipeline(
+            request, file, config_json, source_label, LicensePlateConfig, detect_license_plates_in_roi
+        )
 
     return app
 

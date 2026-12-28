@@ -5,11 +5,14 @@ import { ToolsSection } from './components/ToolsSection';
 import { VideoPlayerSection } from './components/VideoPlayerSection';
 import {
   checkBackendHealth,
+  runLicensePlatePipeline,
   runTrafficCountPipeline,
   runVehicleTrackingPipeline,
 } from './services/apiClient';
 import type {
   BackendConnectionConfig,
+  LicensePlateConfig,
+  LicensePlateDetection,
   Point2D,
   RoiRegion,
   ToolId,
@@ -42,6 +45,19 @@ const DEFAULT_TRACKING_CONFIG: VehicleTrackingConfig = {
   maskAlpha: 0.45,
 };
 
+const DEFAULT_PLATE_CONFIG: LicensePlateConfig = {
+  modelVariant: 'yoloe-2026-n',
+  confidenceThreshold: 0.25,
+  iouThreshold: 0.5,
+  frameStride: 1,
+  targetClasses: ['car', 'truck', 'bus'],
+  rois: [],
+  minAspectRatio: 1.6,
+  maxAspectRatio: 5.5,
+  minContrast: 35,
+  minPlateWidthPx: 16,
+};
+
 export const App: React.FC = () => {
   const [backend, setBackend] = useState<BackendConnectionConfig>({
     mode: 'browser-onnx',
@@ -63,6 +79,8 @@ export const App: React.FC = () => {
     useState<TrafficCountConfig>(DEFAULT_TRAFFIC_CONFIG);
   const [trackingConfig, setTrackingConfig] =
     useState<VehicleTrackingConfig>(DEFAULT_TRACKING_CONFIG);
+  const [plateConfig, setPlateConfig] =
+    useState<LicensePlateConfig>(DEFAULT_PLATE_CONFIG);
 
   const [isRunning, setIsRunning] = useState(false);
   const [progressPct, setProgressPct] = useState(0);
@@ -91,6 +109,7 @@ export const App: React.FC = () => {
     setSharedRois(nextRois);
     setTrafficConfig((prev) => ({ ...prev, rois: nextRois }));
     setTrackingConfig((prev) => ({ ...prev, rois: nextRois }));
+    setPlateConfig((prev) => ({ ...prev, rois: nextRois }));
     setRunError(null);
   };
 
@@ -108,55 +127,60 @@ export const App: React.FC = () => {
     handleRoisChange([...sharedRois, newRoi]);
   };
 
-  const handleRunTrafficCount = async () => {
+  const executePipeline = async (runFn: () => Promise<ToolReport>, fallbackErr: string) => {
     if (!source) return;
     setIsRunning(true);
     setProgressPct(0);
     setRunError(null);
-
     try {
-      const report = await runTrafficCountPipeline({
-        mode: backend.mode,
-        baseUrl: backend.baseUrl,
-        source,
-        config: { ...trafficConfig, rois: sharedRois },
-        onProgress: setProgressPct,
-      });
+      const report = await runFn();
       setReports((prev) => [report, ...prev]);
       setSelectedReportId(report.id);
     } catch (err) {
-      setRunError(
-        err instanceof Error ? err.message : 'Failed to run Traffic Count pipeline.'
-      );
+      setRunError(err instanceof Error ? err.message : fallbackErr);
     } finally {
       setIsRunning(false);
     }
   };
 
-  const handleRunVehicleTracking = async () => {
-    if (!source) return;
-    setIsRunning(true);
-    setProgressPct(0);
-    setRunError(null);
+  const handleRunTrafficCount = () =>
+    executePipeline(
+      () =>
+        runTrafficCountPipeline({
+          mode: backend.mode,
+          baseUrl: backend.baseUrl,
+          source: source!,
+          config: { ...trafficConfig, rois: sharedRois },
+          onProgress: setProgressPct,
+        }),
+      'Failed to run Traffic Count pipeline.'
+    );
 
-    try {
-      const report = await runVehicleTrackingPipeline({
-        mode: backend.mode,
-        baseUrl: backend.baseUrl,
-        source,
-        config: { ...trackingConfig, rois: sharedRois },
-        onProgress: setProgressPct,
-      });
-      setReports((prev) => [report, ...prev]);
-      setSelectedReportId(report.id);
-    } catch (err) {
-      setRunError(
-        err instanceof Error ? err.message : 'Failed to run Vehicle Tracking pipeline.'
-      );
-    } finally {
-      setIsRunning(false);
-    }
-  };
+  const handleRunVehicleTracking = () =>
+    executePipeline(
+      () =>
+        runVehicleTrackingPipeline({
+          mode: backend.mode,
+          baseUrl: backend.baseUrl,
+          source: source!,
+          config: { ...trackingConfig, rois: sharedRois },
+          onProgress: setProgressPct,
+        }),
+      'Failed to run Vehicle Tracking pipeline.'
+    );
+
+  const handleRunLicensePlate = () =>
+    executePipeline(
+      () =>
+        runLicensePlatePipeline({
+          mode: backend.mode,
+          baseUrl: backend.baseUrl,
+          source: source!,
+          config: { ...plateConfig, rois: sharedRois },
+          onProgress: setProgressPct,
+        }),
+      'Failed to run License plate detection pipeline.'
+    );
 
   const handleSelectTool = (tool: ToolId) => {
     setActiveTool(tool);
@@ -177,6 +201,9 @@ export const App: React.FC = () => {
     setReports([]);
     setSelectedReportId(null);
   };
+
+  const latestPlateReport = reports.find((r) => r.toolId === 'license-plate');
+  const detectedPlates: LicensePlateDetection[] = latestPlateReport?.licensePlates ?? [];
 
   return (
     <div className="app-shell">
@@ -203,19 +230,26 @@ export const App: React.FC = () => {
               onChangeTrafficConfig={setTrafficConfig}
               trackingConfig={{ ...trackingConfig, rois: sharedRois }}
               onChangeTrackingConfig={setTrackingConfig}
+              plateConfig={{ ...plateConfig, rois: sharedRois }}
+              onChangePlateConfig={setPlateConfig}
               onChangeRois={handleRoisChange}
               onRunTrafficCount={handleRunTrafficCount}
               onRunVehicleTracking={handleRunVehicleTracking}
+              onRunLicensePlate={handleRunLicensePlate}
               onResetTrafficConfig={() =>
                 setTrafficConfig({ ...DEFAULT_TRAFFIC_CONFIG, rois: sharedRois })
               }
               onResetTrackingConfig={() =>
                 setTrackingConfig({ ...DEFAULT_TRACKING_CONFIG, rois: sharedRois })
               }
+              onResetPlateConfig={() =>
+                setPlateConfig({ ...DEFAULT_PLATE_CONFIG, rois: sharedRois })
+              }
               isRunning={isRunning}
               progressPct={progressPct}
               hasSource={Boolean(source)}
               errorMsg={runError}
+              detectedPlates={detectedPlates}
             />
           </div>
 

@@ -81,6 +81,37 @@ class VehicleTrackingRequest(CamelModel):
     config: VehicleTrackingConfig
 
 
+class LicensePlateConfig(CamelModel):
+    model_variant: YoloeModelVariant = "yoloe-2026-n"
+    confidence_threshold: float = Field(default=0.25, ge=0.05, le=0.99)
+    iou_threshold: float = Field(default=0.50, ge=0.05, le=0.99)
+    frame_stride: Literal[1, 2, 5] = 1
+    target_classes: list[VehicleClass] = Field(
+        default_factory=lambda: ["car", "truck", "bus"]
+    )
+    rois: list[RoiRegion] = Field(default_factory=list)
+    min_aspect_ratio: float = Field(default=1.6, ge=1.0, le=5.0)
+    max_aspect_ratio: float = Field(default=5.5, ge=2.0, le=10.0)
+    min_contrast: float = Field(default=35.0, ge=5.0, le=150.0)
+    min_plate_width_px: int = Field(default=16, ge=8, le=120)
+
+
+class LicensePlateRequest(CamelModel):
+    source: VideoSourcePayload
+    config: LicensePlateConfig
+
+
+class LicensePlateDetection(CamelModel):
+    id: str
+    track_id: int
+    vehicle_class: VehicleClass
+    roi_name: str
+    video_time_sec: float
+    detected_at: str
+    contrast_score: float
+    plate_image_data_url: str
+
+
 class TrackSummary(CamelModel):
     track_id: int
     vehicle_class: VehicleClass
@@ -108,7 +139,7 @@ class RoiCountBreakdown(CamelModel):
 
 class ToolReport(CamelModel):
     id: str
-    tool_id: Literal["traffic-count", "vehicle-tracking"] = "traffic-count"
+    tool_id: Literal["traffic-count", "vehicle-tracking", "license-plate"] = "traffic-count"
     tool_name: str = "Traffic Count"
     created_at: str
     source_label: str
@@ -119,6 +150,7 @@ class ToolReport(CamelModel):
     class_breakdown: list[ClassCountBreakdown]
     roi_breakdown: list[RoiCountBreakdown]
     track_summaries: list[TrackSummary] = Field(default_factory=list)
+    license_plates: list[LicensePlateDetection] = Field(default_factory=list)
     notes: str | None = None
 
 

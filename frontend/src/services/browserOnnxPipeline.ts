@@ -1,6 +1,8 @@
 import * as ort from 'onnxruntime-web';
 import type {
   ClassCountBreakdown,
+  LicensePlateConfig,
+  LicensePlateDetection,
   Point2D,
   RoiCountBreakdown,
   RoiRegion,
@@ -74,6 +76,7 @@ interface RawDetection {
   lx2: number;
   ly2: number;
   maskCoeffs?: Float32Array;
+  plateBox?: [number, number, number, number];
   className: VehicleClass;
   confidence: number;
   trackId?: number;
@@ -464,6 +467,26 @@ function drawTrackingFrame(
     ctx.fillRect(bx, by - 17, textW + 10, 17);
     ctx.fillStyle = '#ffffff';
     ctx.fillText(spec.text, bx + 5, by - 4);
+    ctx.restore();
+  }
+
+  // Highlight detected license plate rectangles inside segmented masks
+  for (const det of detections) {
+    if (!det.plateBox) continue;
+    const [px1, py1, px2, py2] = det.plateBox;
+    const tid = det.trackId ?? 1;
+    const lpLabel = `Plate #${tid}`;
+    ctx.save();
+    ctx.strokeStyle = '#ffd700';
+    ctx.lineWidth = 2.2;
+    ctx.strokeRect(px1, py1, px2 - px1, py2 - py1);
+    ctx.font = '700 11px Roboto, sans-serif';
+    const lw = ctx.measureText(lpLabel).width;
+    const topY = Math.max(16, py1);
+    ctx.fillStyle = '#ffd700';
+    ctx.fillRect(px1, topY - 15, lw + 8, 15);
+    ctx.fillStyle = '#16181c';
+    ctx.fillText(lpLabel, px1 + 4, topY - 3);
     ctx.restore();
   }
 
@@ -1129,3 +1152,481 @@ export async function runBrowserOnnxVehicleTracking(
     notes: `Segmented and tracked ${trackSummaries.length} unique vehicle(s) across ${ctx.timestamps.length} sampled frames in browser.`,
   };
 }
+
+function detectPlateInSegmentedVehicleBrowser(
+  frameCtx: CanvasRenderingContext2D,
+  frameW: number,
+  frameH: number,
+  det: RawDetection,
+  protoData: Float32Array | null,
+  padX: number,
+  padY: number,
+  scale: number,
+  outScale: number,
+  config: LicensePlateConfig,
+  cropCanvas: HTMLCanvasElement,
+  cropCtx: CanvasRenderingContext2D
+): { plateBox: [number, number, number, number]; contrastScore: number; dataUrl: string } | null {
+  const x1 = Math.max(0, Math.floor(det.x1));
+  const y1 = Math.max(0, Math.floor(det.y1));
+  const x2 = Math.min(frameW, Math.ceil(det.x2));
+  const y2 = Math.min(frameH, Math.ceil(det.y2));
+  const cw = x2 - x1;
+  const ch = y2 - y1;
+  if (cw < Math.max(24, config.minPlateWidthPx) || ch < 14) return null;
+
+  const imgData = frameCtx.getImageData(x1, y1, cw, ch);
+  const rgba = imgData.data;
+  const nPx = cw * ch;
+  const gray = new Float32Array(nPx);
+  for (let i = 0; i < nPx; i += 1) {
+    const b = i * 4;
+    gray[i] = 0.299 * rgba[b] + 0.587 * rgba[b + 1] + 0.114 * rgba[b + 2];
+  }
+
+  // Build semantic segmentation mask over the vehicle crop
+  const mask = new Uint8Array(nPx);
+  const protoPlane = PROTO_SIZE * PROTO_SIZE;
+  const protoRatio = MODEL_INPUT_SIZE / PROTO_SIZE;
+  let rawMaskCount = 0;
+
+  if (protoData && det.maskCoeffs) {
+    const coeffs = det.maskCoeffs;
+    for (let py = 0; py < ch; py += 1) {
+      const ly = ((y1 + py) / outScale) * scale + padY;
+      const my = Math.min(PROTO_SIZE - 1, Math.max(0, Math.round(ly / protoRatio)));
+      for (let px = 0; px < cw; px += 1) {
+        const lx = ((x1 + px) / outScale) * scale + padX;
+        const mx = Math.min(PROTO_SIZE - 1, Math.max(0, Math.round(lx / protoRatio)));
+        const pIdx = my * PROTO_SIZE + mx;
+        let logit = 0;
+        for (let k = 0; k < MASK_DIM; k += 1) {
+          logit += coeffs[k] * protoData[k * protoPlane + pIdx];
+        }
+        if (logit > 0) {
+          mask[py * cw + px] = 1;
+          rawMaskCount += 1;
+        }
+      }
+    }
+  } else {
+    mask.fill(1);
+    rawMaskCount = nPx;
+  }
+
+  if (rawMaskCount < 160) return null;
+
+  // Erode mask by 1px so outer car-to-asphalt edges do not trigger false plate rectangles
+  const innerMask = new Uint8Array(nPx);
+  let innerCount = 0;
+  for (let py = 1; py < ch - 1; py += 1) {
+    for (let px = 1; px < cw - 1; px += 1) {
+      const idx = py * cw + px;
+      if (
+        mask[idx] &&
+        mask[idx - 1] &&
+        mask[idx + 1] &&
+        mask[idx - cw] &&
+        mask[idx + cw]
+      ) {
+        innerMask[idx] = 1;
+        innerCount += 1;
+      }
+    }
+  }
+  const activeMask = innerCount >= 100 ? innerMask : mask;
+
+  // Compute horizontal gradient + local horizontal contrast energy inside the vehicle mask
+  const energy = new Float32Array(nPx);
+  let maxEnergy = 0;
+  let energySum = 0;
+  let energySamples = 0;
+  const halfWin = Math.max(3, Math.min(7, Math.floor(cw / 14)));
+
+  for (let py = 1; py < ch - 1; py += 1) {
+    for (let px = 1; px < cw - 1; px += 1) {
+      const idx = py * cw + px;
+      if (!activeMask[idx]) continue;
+
+      const gx = Math.abs(gray[idx + 1] - gray[idx - 1]);
+      let localMin = 255;
+      let localMax = 0;
+      const sx0 = Math.max(0, px - halfWin);
+      const sx1 = Math.min(cw - 1, px + halfWin);
+      for (let sx = sx0; sx <= sx1; sx += 1) {
+        const v = gray[py * cw + sx];
+        if (v < localMin) localMin = v;
+        if (v > localMax) localMax = v;
+      }
+      const val = 0.55 * (localMax - localMin) + 0.45 * gx;
+      energy[idx] = val;
+      energySum += val;
+      energySamples += 1;
+      if (val > maxEnergy) maxEnergy = val;
+    }
+  }
+
+  if (energySamples === 0 || maxEnergy <= 0) return null;
+  const threshold = Math.max(24, (energySum / energySamples) * 1.45);
+
+  // Horizontal morphological closing to fuse character strokes into plate blobs
+  const binary = new Uint8Array(nPx);
+  const closeRadius = Math.max(3, Math.min(7, Math.floor(cw / 22)));
+  for (let py = 0; py < ch; py += 1) {
+    for (let px = 0; px < cw; px += 1) {
+      if (energy[py * cw + px] < threshold) continue;
+      const endX = Math.min(cw - 1, px + closeRadius);
+      for (let kx = Math.max(0, px - 1); kx <= endX; kx += 1) {
+        binary[py * cw + kx] = 1;
+      }
+    }
+  }
+
+  // Connected-component labeling (4-connected) to extract rectangular candidates
+  const visited = new Uint8Array(nPx);
+  const queue = new Int32Array(nPx);
+  let bestScore = -1;
+  let bestCandidate: { rx: number; ry: number; rw: number; rh: number; contrast: number } | null =
+    null;
+
+  for (let start = 0; start < nPx; start += 1) {
+    if (!binary[start] || visited[start]) continue;
+    let head = 0;
+    let tail = 0;
+    queue[tail++] = start;
+    visited[start] = 1;
+
+    let rx1 = cw;
+    let ry1 = ch;
+    let rx2 = 0;
+    let ry2 = 0;
+
+    while (head < tail) {
+      const curr = queue[head++];
+      const cy = Math.floor(curr / cw);
+      const cx = curr - cy * cw;
+      if (cx < rx1) rx1 = cx;
+      if (cx > rx2) rx2 = cx;
+      if (cy < ry1) ry1 = cy;
+      if (cy > ry2) ry2 = cy;
+
+      if (cx > 0 && binary[curr - 1] && !visited[curr - 1]) {
+        visited[curr - 1] = 1;
+        queue[tail++] = curr - 1;
+      }
+      if (cx + 1 < cw && binary[curr + 1] && !visited[curr + 1]) {
+        visited[curr + 1] = 1;
+        queue[tail++] = curr + 1;
+      }
+      if (cy > 0 && binary[curr - cw] && !visited[curr - cw]) {
+        visited[curr - cw] = 1;
+        queue[tail++] = curr - cw;
+      }
+      if (cy + 1 < ch && binary[curr + cw] && !visited[curr + cw]) {
+        visited[curr + cw] = 1;
+        queue[tail++] = curr + cw;
+      }
+    }
+
+    const rw = rx2 - rx1 + 1;
+    const rh = ry2 - ry1 + 1;
+    if (rw < config.minPlateWidthPx || rh < 5) continue;
+
+    const aspect = rw / rh;
+    if (aspect < config.minAspectRatio || aspect > config.maxAspectRatio) continue;
+
+    const rectArea = rw * rh;
+    const relArea = rectArea / Math.max(1, rawMaskCount);
+    if (relArea < 0.005 || relArea > 0.28) continue;
+
+    let covered = 0;
+    const patchVals: number[] = [];
+    for (let yy = ry1; yy <= ry2; yy += 1) {
+      for (let xx = rx1; xx <= rx2; xx += 1) {
+        const i = yy * cw + xx;
+        if (mask[i]) covered += 1;
+        patchVals.push(gray[i]);
+      }
+    }
+    if (covered / rectArea < 0.55) continue;
+
+    patchVals.sort((a, b) => a - b);
+    const p10 = patchVals[Math.floor(patchVals.length * 0.1)] ?? 0;
+    const p90 = patchVals[Math.min(patchVals.length - 1, Math.floor(patchVals.length * 0.9))] ?? 0;
+    const contrastSpan = p90 - p10;
+    if (contrastSpan < config.minContrast) continue;
+
+    const midY = Math.floor((ry1 + ry2) / 2);
+    let midMean = 0;
+    for (let xx = rx1; xx <= rx2; xx += 1) midMean += gray[midY * cw + xx];
+    midMean /= rw;
+    let transitions = 0;
+    let prevAbove = gray[midY * cw + rx1] >= midMean;
+    for (let xx = rx1 + 1; xx <= rx2; xx += 1) {
+      const above = gray[midY * cw + xx] >= midMean;
+      if (above !== prevAbove) transitions += 1;
+      prevAbove = above;
+    }
+    if (transitions < 3) continue;
+
+    const verticalBias = 0.7 + 0.6 * ((ry1 + rh * 0.5) / ch);
+    const score = contrastSpan * (1 + 0.1 * Math.min(transitions, 20)) * verticalBias;
+    if (score > bestScore) {
+      bestScore = score;
+      bestCandidate = { rx: rx1, ry: ry1, rw, rh, contrast: Math.round(contrastSpan * 10) / 10 };
+    }
+  }
+
+  if (!bestCandidate) return null;
+
+  const targetH = bestCandidate.rh < 40 ? 40 : bestCandidate.rh;
+  const targetW = Math.max(1, Math.round((bestCandidate.rw * targetH) / bestCandidate.rh));
+  cropCanvas.width = targetW;
+  cropCanvas.height = targetH;
+  cropCtx.drawImage(
+    frameCtx.canvas,
+    x1 + bestCandidate.rx,
+    y1 + bestCandidate.ry,
+    bestCandidate.rw,
+    bestCandidate.rh,
+    0,
+    0,
+    targetW,
+    targetH
+  );
+
+  return {
+    plateBox: [
+      x1 + bestCandidate.rx,
+      y1 + bestCandidate.ry,
+      x1 + bestCandidate.rx + bestCandidate.rw,
+      y1 + bestCandidate.ry + bestCandidate.rh,
+    ],
+    contrastScore: bestCandidate.contrast,
+    dataUrl: cropCanvas.toDataURL('image/png'),
+  };
+}
+
+/**
+ * Runs YOLOE-26 Nano segmentation + ROI tracking in the browser, then applies
+ * classical non-ML contrast/rectangle license plate detection inside each vehicle mask.
+ */
+export async function runBrowserOnnxLicensePlate(
+  source: VideoSource,
+  config: LicensePlateConfig,
+  onProgress?: (pct: number) => void
+): Promise<ToolReport> {
+  const ctx = await initSharedOnnxContext(
+    source,
+    config.rois,
+    config.targetClasses,
+    config.frameStride,
+    onProgress
+  );
+
+  const maskCanvas = document.createElement('canvas');
+  maskCanvas.width = PROTO_SIZE;
+  maskCanvas.height = PROTO_SIZE;
+  const maskCtx = maskCanvas.getContext('2d');
+  if (!maskCtx) throw new Error('Unable to acquire segmentation mask canvas context.');
+
+  const cleanFrameCanvas = document.createElement('canvas');
+  cleanFrameCanvas.width = ctx.outW;
+  cleanFrameCanvas.height = ctx.outH;
+  const cleanFrameCtx = cleanFrameCanvas.getContext('2d', { willReadFrequently: true });
+  if (!cleanFrameCtx) throw new Error('Unable to acquire clean frame canvas context.');
+
+  const cropCanvas = document.createElement('canvas');
+  const cropCtx = cropCanvas.getContext('2d');
+  if (!cropCtx) throw new Error('Unable to acquire plate crop canvas context.');
+
+  const tracker = new BrowserVehicleTracker(15);
+  const trackPaths = new Map<number, { x: number; y: number }[]>();
+  const trackLastY = new Map<number, number>();
+  const bestPlatesByTrack = new Map<number, LicensePlateDetection>();
+  const countedKeysPerRoi = new Map<string, Set<number>>();
+  for (const roi of ctx.effectiveRois) countedKeysPerRoi.set(roi.id, new Set());
+
+  const classInbound = new Map<VehicleClass, number>();
+  const classOutbound = new Map<VehicleClass, number>();
+  const classConfs = new Map<VehicleClass, number[]>();
+  for (const cls of ctx.allowedClasses) {
+    classInbound.set(cls, 0);
+    classOutbound.set(cls, 0);
+    classConfs.set(cls, []);
+  }
+
+  const roiInbound = new Map<string, number>();
+  const roiOutbound = new Map<string, number>();
+  for (const roi of ctx.effectiveRois) {
+    roiInbound.set(roi.id, 0);
+    roiOutbound.set(roi.id, 0);
+  }
+
+  for (let idx = 0; idx < ctx.timestamps.length; idx += 1) {
+    const timeSec = ctx.timestamps[idx];
+    const { detections, protoData } = await runFrameInference(
+      ctx,
+      timeSec,
+      config.confidenceThreshold,
+      config.iouThreshold,
+      true
+    );
+    const tracked = tracker.assignIds(detections);
+
+    cleanFrameCtx.drawImage(ctx.video, 0, 0, ctx.outW, ctx.outH);
+
+    const inRoiDetections: RawDetection[] = [];
+    const activeIdsThisFrame = new Set<number>();
+
+    for (const det of tracked) {
+      const cx = (det.x1 + det.x2) / 2;
+      const cy = (det.y1 + det.y2) / 2;
+      const matchingRoi = ctx.effectiveRois.find((roi) =>
+        pointInPolygon(cx, cy, roi.points, ctx.outW, ctx.outH)
+      );
+      if (!matchingRoi) continue;
+
+      const tid = det.trackId ?? 1;
+      inRoiDetections.push(det);
+      activeIdsThisFrame.add(tid);
+
+      const prevY = trackLastY.get(tid);
+      trackLastY.set(tid, cy);
+
+      const seen = countedKeysPerRoi.get(matchingRoi.id)!;
+      if (!seen.has(tid)) {
+        seen.add(tid);
+        const dir: 'inbound' | 'outbound' =
+          matchingRoi.direction === 'inbound'
+            ? 'inbound'
+            : matchingRoi.direction === 'outbound'
+            ? 'outbound'
+            : prevY === undefined || cy >= prevY
+            ? 'inbound'
+            : 'outbound';
+        if (dir === 'inbound') {
+          roiInbound.set(matchingRoi.id, (roiInbound.get(matchingRoi.id) || 0) + 1);
+          classInbound.set(det.className, (classInbound.get(det.className) || 0) + 1);
+        } else {
+          roiOutbound.set(matchingRoi.id, (roiOutbound.get(matchingRoi.id) || 0) + 1);
+          classOutbound.set(det.className, (classOutbound.get(det.className) || 0) + 1);
+        }
+        classConfs.get(det.className)?.push(det.confidence);
+      }
+
+      const plateHit = detectPlateInSegmentedVehicleBrowser(
+        cleanFrameCtx,
+        ctx.outW,
+        ctx.outH,
+        det,
+        protoData,
+        ctx.padX,
+        ctx.padY,
+        ctx.scale,
+        ctx.outScale,
+        config,
+        cropCanvas,
+        cropCtx
+      );
+
+      if (plateHit) {
+        det.plateBox = plateHit.plateBox;
+        const prevBest = bestPlatesByTrack.get(tid);
+        if (!prevBest || plateHit.contrastScore > prevBest.contrastScore) {
+          bestPlatesByTrack.set(tid, {
+            id: `lp-${tid}`,
+            trackId: tid,
+            vehicleClass: det.className,
+            roiName: matchingRoi.name,
+            videoTimeSec: Number(timeSec.toFixed(2)),
+            detectedAt: new Date().toISOString(),
+            contrastScore: plateHit.contrastScore,
+            plateImageDataUrl: plateHit.dataUrl,
+          });
+        }
+      }
+    }
+
+    for (const tid of trackPaths.keys()) {
+      if (!activeIdsThisFrame.has(tid) && !tracker.hasTrack(tid)) {
+        trackPaths.delete(tid);
+      }
+    }
+
+    const activePaths = new Map<number, { x: number; y: number }[]>();
+    for (const det of inRoiDetections) {
+      const tid = det.trackId ?? 1;
+      activePaths.set(tid, trackPaths.get(tid) || []);
+    }
+
+    const hudSummary = `Vehicles in ROI: ${inRoiDetections.length}  |  Plates Detected: ${bestPlatesByTrack.size}`;
+    const centroids = drawTrackingFrame(
+      ctx.outCtx,
+      ctx.video,
+      ctx.outW,
+      ctx.outH,
+      ctx.effectiveRois,
+      inRoiDetections,
+      protoData,
+      maskCanvas,
+      maskCtx,
+      ctx.padX,
+      ctx.padY,
+      ctx.nw,
+      ctx.nh,
+      ctx.scale,
+      ctx.outScale,
+      0.38,
+      activePaths,
+      true,
+      hudSummary
+    );
+
+    for (const [tid, pos] of centroids.entries()) {
+      const path = trackPaths.get(tid) || [];
+      path.push({ x: pos.cx, y: pos.cy });
+      if (path.length > 30) path.splice(0, path.length - 30);
+      trackPaths.set(tid, path);
+    }
+
+    await new Promise((r) => setTimeout(r, 40));
+    onProgress?.(15 + Math.round(((idx + 1) / ctx.timestamps.length) * 82));
+  }
+
+  const processedVideoUrl = await finalizeRecording(ctx);
+  onProgress?.(100);
+
+  const { classBreakdown, roiBreakdown } = buildBreakdowns(
+    ctx.allowedClasses,
+    ctx.effectiveRois,
+    classInbound,
+    classOutbound,
+    classConfs,
+    roiInbound,
+    roiOutbound
+  );
+
+  const licensePlates = Array.from(bestPlatesByTrack.values()).sort(
+    (a, b) => a.videoTimeSec - b.videoTimeSec || a.trackId - b.trackId
+  );
+
+  return {
+    id: `rpt-${Date.now()}`,
+    toolId: 'license-plate',
+    toolName: 'License Plate Detection',
+    createdAt: new Date().toISOString(),
+    sourceLabel: source.label,
+    sourceType: source.type,
+    sourceUrl: source.url,
+    processedVideoUrl,
+    executionMode: 'browser-onnx',
+    modelName: 'YOLOE-26N-SEG + Classical CV',
+    rois: ctx.effectiveRois,
+    classBreakdown,
+    roiBreakdown,
+    licensePlates,
+    notes: `Detected ${licensePlates.length} candidate license plate(s) across ${ctx.timestamps.length} sampled frames in browser.`,
+  };
+}
+
