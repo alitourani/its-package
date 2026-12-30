@@ -108,11 +108,13 @@ def track_vehicles_in_roi(
     roi_outbound: dict[str, int] = defaultdict(int)
 
     processed_frames = 0
+    total_frame_time_sec = 0.0
     scaled_polygons: dict[str, list[tuple[float, float]]] = {}
     writer: ProcessedMp4Writer | None = None
 
     try:
         for frame_idx, frame, width, height, fps in frames:
+            frame_start = time.perf_counter()
             processed_frames += 1
 
             if not scaled_polygons:
@@ -212,6 +214,7 @@ def track_vehicles_in_roi(
                     hud_summary=hud_summary,
                 )
                 writer.write(annotated)
+            total_frame_time_sec += time.perf_counter() - frame_start
     finally:
         if writer is not None:
             writer.close()
@@ -256,6 +259,12 @@ def track_vehicles_in_roi(
         for tid, meta in sorted(track_meta.items(), key=lambda kv: kv[0])
     ]
 
+    avg_frame_time_ms = (
+        round((total_frame_time_sec / processed_frames) * 1000.0, 2)
+        if processed_frames > 0
+        else 0.0
+    )
+
     return ToolReport(
         id=report_id or f"rpt-{int(time.time() * 1000)}",
         tool_id="vehicle-tracking",
@@ -266,6 +275,7 @@ def track_vehicles_in_roi(
         execution_mode=execution_mode,
         model_name=config.model_variant.upper(),
         processed_video_url=processed_video_url,
+        avg_frame_time_ms=avg_frame_time_ms,
         class_breakdown=class_breakdown,
         roi_breakdown=roi_breakdown,
         track_summaries=track_summaries,

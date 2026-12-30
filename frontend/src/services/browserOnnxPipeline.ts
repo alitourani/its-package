@@ -861,7 +861,10 @@ export async function runBrowserOnnxTrafficAnalysis(
     roiOutbound.set(roi.id, 0);
   }
 
+  let totalFrameMs = 0;
+
   for (let idx = 0; idx < ctx.timestamps.length; idx += 1) {
+    const frameStart = performance.now();
     const { detections, protoData } = await runFrameInference(
       ctx,
       ctx.timestamps[idx],
@@ -984,12 +987,15 @@ export async function runBrowserOnnxTrafficAnalysis(
       trackPaths.set(tid, path);
     }
 
+    totalFrameMs += performance.now() - frameStart;
     await new Promise((r) => setTimeout(r, 40));
     onProgress?.(15 + Math.round(((idx + 1) / ctx.timestamps.length) * 82));
   }
 
   const processedVideoUrl = await finalizeRecording(ctx);
   onProgress?.(100);
+  const avgFrameTimeMs =
+    ctx.timestamps.length > 0 ? Number((totalFrameMs / ctx.timestamps.length).toFixed(2)) : 0;
 
   const { classBreakdown, roiBreakdown } = buildBreakdowns(
     ctx.allowedClasses,
@@ -1024,6 +1030,7 @@ export async function runBrowserOnnxTrafficAnalysis(
     processedVideoUrl,
     executionMode: 'browser-onnx',
     modelName: 'YOLOE-26N-SEG (ONNX Web)',
+    avgFrameTimeMs,
     rois: ctx.effectiveRois,
     classBreakdown,
     roiBreakdown,
@@ -1342,7 +1349,10 @@ export async function runBrowserOnnxLicensePlate(
     roiOutbound.set(roi.id, 0);
   }
 
+  let totalFrameMs = 0;
+
   for (let idx = 0; idx < ctx.timestamps.length; idx += 1) {
+    const frameStart = performance.now();
     const timeSec = ctx.timestamps[idx];
     const { detections, protoData } = await runFrameInference(
       ctx,
@@ -1469,12 +1479,15 @@ export async function runBrowserOnnxLicensePlate(
       trackPaths.set(tid, path);
     }
 
+    totalFrameMs += performance.now() - frameStart;
     await new Promise((r) => setTimeout(r, 40));
     onProgress?.(15 + Math.round(((idx + 1) / ctx.timestamps.length) * 82));
   }
 
   const processedVideoUrl = await finalizeRecording(ctx);
   onProgress?.(100);
+  const avgFrameTimeMs =
+    ctx.timestamps.length > 0 ? Number((totalFrameMs / ctx.timestamps.length).toFixed(2)) : 0;
 
   const { classBreakdown, roiBreakdown } = buildBreakdowns(
     ctx.allowedClasses,
@@ -1501,6 +1514,7 @@ export async function runBrowserOnnxLicensePlate(
     processedVideoUrl,
     executionMode: 'browser-onnx',
     modelName: 'YOLOE-26N-SEG + Classical CV',
+    avgFrameTimeMs,
     rois: ctx.effectiveRois,
     classBreakdown,
     roiBreakdown,

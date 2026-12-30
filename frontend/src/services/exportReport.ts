@@ -80,6 +80,17 @@ export function formatReportAsMarkdown(report: ToolReport): string {
     `- **Video Source:** ${report.sourceLabel} (${report.sourceType})`,
     `- **Model:** ${report.modelName}`,
     `- **Execution Mode:** ${report.executionMode}`,
+    ...(typeof report.avgFrameTimeMs === 'number'
+      ? [
+          `- **Avg Frame Time:** ${
+            report.avgFrameTimeMs > 0 && report.avgFrameTimeMs < 1
+              ? report.avgFrameTimeMs.toFixed(2)
+              : report.avgFrameTimeMs.toFixed(1)
+          } ms/frame${
+            report.avgFrameTimeMs > 0 ? ` (${(1000 / report.avgFrameTimeMs).toFixed(1)} FPS)` : ''
+          }`,
+        ]
+      : []),
     '',
     '## Vehicle Class Breakdown',
     '| Class | Inbound | Outbound | Total | Avg Confidence |',

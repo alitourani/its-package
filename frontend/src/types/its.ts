@@ -112,6 +112,7 @@ export interface ToolReport {
   processedVideoUrl?: string;
   executionMode: 'rest-api' | 'browser-onnx';
   modelName: string;
+  avgFrameTimeMs?: number;
   rois?: RoiRegion[];
   classBreakdown: ClassCountBreakdown[];
   roiBreakdown: RoiCountBreakdown[];

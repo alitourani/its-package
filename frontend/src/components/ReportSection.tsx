@@ -7,6 +7,7 @@ import {
   FileSpreadsheet,
   FileText,
   Film,
+  Gauge,
   Trash2,
 } from 'lucide-react';
 import {
@@ -181,9 +182,26 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
                   ? 'Python REST API'
                   : 'Browser ONNX (YOLOE-26n)'}
               </div>
-              <span className="badge badge-lime">
-                {new Date(activeReport.createdAt).toLocaleString()}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                {typeof activeReport.avgFrameTimeMs === 'number' && (() => {
+                  const ms = activeReport.avgFrameTimeMs;
+                  const fps = ms > 0 ? 1000 / ms : 0;
+                  const isRealtime = fps >= 30;
+                  const msLabel = ms > 0 && ms < 1 ? ms.toFixed(2) : ms.toFixed(1);
+                  return (
+                    <span className={`badge ${isRealtime ? 'badge-lime' : 'badge-orange'}`}>
+                      <Gauge size={13} />
+                      <span>
+                        Avg Frame: {msLabel} ms
+                        {fps > 0 ? ` (${fps.toFixed(1)} FPS${isRealtime ? ' · Real-time' : ''})` : ''}
+                      </span>
+                    </span>
+                  );
+                })()}
+                <span className="badge badge-lime">
+                  {new Date(activeReport.createdAt).toLocaleString()}
+                </span>
+              </div>
             </div>
 
             {/* Smaller Processed Video Player (Proof of YOLO Output) */}
