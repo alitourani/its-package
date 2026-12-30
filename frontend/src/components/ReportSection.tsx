@@ -416,7 +416,7 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
                   <h3 className="subpanel-title" style={{ marginBottom: 10 }}>
                     Tracked Vehicles Inside ROI ({activeReport.trackSummaries.length} unique IDs)
                   </h3>
-                  <div className="data-table-wrap">
+                  <div className="data-table-wrap data-table-scroll">
                     <table className="data-table">
                       <thead>
                         <tr>
