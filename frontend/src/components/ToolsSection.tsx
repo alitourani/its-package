@@ -1,32 +1,26 @@
 import React from 'react';
-import { BarChart3, GitBranch, ScanText } from 'lucide-react';
+import { GitBranch, ScanText } from 'lucide-react';
 import type {
   LicensePlateConfig,
   LicensePlateDetection,
   RoiRegion,
   ToolId,
-  TrafficCountConfig,
-  VehicleTrackingConfig,
+  TrafficAnalysisConfig,
 } from '../types/its';
 import { LicensePlateConfigPanel } from './tools/LicensePlateConfigPanel';
-import { TrafficCountConfigPanel } from './tools/TrafficCountConfigPanel';
-import { VehicleTrackingConfigPanel } from './tools/VehicleTrackingConfigPanel';
+import { TrafficAnalysisConfigPanel } from './tools/TrafficAnalysisConfigPanel';
 
 interface ToolsSectionProps {
   activeTool: ToolId;
   onSelectTool: (tool: ToolId) => void;
-  trafficConfig: TrafficCountConfig;
-  onChangeTrafficConfig: (next: TrafficCountConfig) => void;
-  trackingConfig: VehicleTrackingConfig;
-  onChangeTrackingConfig: (next: VehicleTrackingConfig) => void;
+  analysisConfig: TrafficAnalysisConfig;
+  onChangeAnalysisConfig: (next: TrafficAnalysisConfig) => void;
   plateConfig: LicensePlateConfig;
   onChangePlateConfig: (next: LicensePlateConfig) => void;
   onChangeRois: (next: RoiRegion[]) => void;
-  onRunTrafficCount: () => void;
-  onRunVehicleTracking: () => void;
+  onRunTrafficAnalysis: () => void;
   onRunLicensePlate: () => void;
-  onResetTrafficConfig: () => void;
-  onResetTrackingConfig: () => void;
+  onResetAnalysisConfig: () => void;
   onResetPlateConfig: () => void;
   isRunning: boolean;
   progressPct: number;
@@ -42,14 +36,8 @@ const TOOL_TABS: {
   icon: React.ReactNode;
 }[] = [
   {
-    id: 'traffic-count',
-    label: 'Traffic Count',
-    badgeText: 'Active v1',
-    icon: <BarChart3 size={16} />,
-  },
-  {
-    id: 'vehicle-tracking',
-    label: 'Vehicle Tracking',
+    id: 'traffic-analysis',
+    label: 'Vehicle Tracking and Traffic Analysis',
     badgeText: 'Active',
     icon: <GitBranch size={16} />,
   },
@@ -64,18 +52,14 @@ const TOOL_TABS: {
 export const ToolsSection: React.FC<ToolsSectionProps> = ({
   activeTool,
   onSelectTool,
-  trafficConfig,
-  onChangeTrafficConfig,
-  trackingConfig,
-  onChangeTrackingConfig,
+  analysisConfig,
+  onChangeAnalysisConfig,
   plateConfig,
   onChangePlateConfig,
   onChangeRois,
-  onRunTrafficCount,
-  onRunVehicleTracking,
+  onRunTrafficAnalysis,
   onRunLicensePlate,
-  onResetTrafficConfig,
-  onResetTrackingConfig,
+  onResetAnalysisConfig,
   onResetPlateConfig,
   isRunning,
   progressPct,
@@ -123,27 +107,13 @@ export const ToolsSection: React.FC<ToolsSectionProps> = ({
       </div>
 
       <div className="section-body">
-        {activeTool === 'traffic-count' && (
-          <TrafficCountConfigPanel
-            config={trafficConfig}
-            onChange={onChangeTrafficConfig}
+        {activeTool === 'traffic-analysis' && (
+          <TrafficAnalysisConfigPanel
+            config={analysisConfig}
+            onChange={onChangeAnalysisConfig}
             onChangeRois={onChangeRois}
-            onRun={onRunTrafficCount}
-            onReset={onResetTrafficConfig}
-            isRunning={isRunning}
-            progressPct={progressPct}
-            hasSource={hasSource}
-            errorMsg={errorMsg}
-          />
-        )}
-
-        {activeTool === 'vehicle-tracking' && (
-          <VehicleTrackingConfigPanel
-            config={trackingConfig}
-            onChange={onChangeTrackingConfig}
-            onChangeRois={onChangeRois}
-            onRun={onRunVehicleTracking}
-            onReset={onResetTrackingConfig}
+            onRun={onRunTrafficAnalysis}
+            onReset={onResetAnalysisConfig}
             isRunning={isRunning}
             progressPct={progressPct}
             hasSource={hasSource}

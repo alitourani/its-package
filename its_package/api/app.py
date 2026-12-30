@@ -31,6 +31,7 @@ from its_package.models.yoloe import (
     resolve_weights_path,
 )
 from its_package.pipelines.license_plate import detect_license_plates_in_roi
+from its_package.pipelines.traffic_analysis import analyze_traffic_and_track_in_roi
 from its_package.pipelines.traffic_count import count_vehicles_in_roi
 from its_package.pipelines.vehicle_tracking import track_vehicles_in_roi
 from its_package.schemas import (
@@ -39,6 +40,8 @@ from its_package.schemas import (
     HealthResponse,
     LicensePlateConfig,
     LicensePlateRequest,
+    TrafficAnalysisConfig,
+    TrafficAnalysisRequest,
     TrafficCountConfig,
     TrafficCountRequest,
     VehicleTrackingConfig,
@@ -275,6 +278,31 @@ def create_app(
     ) -> JSONResponse:
         return await _run_upload_pipeline(
             request, file, config_json, source_label, VehicleTrackingConfig, track_vehicles_in_roi
+        )
+
+    @app.post("/api/v1/pipelines/traffic-analysis")
+    def run_traffic_analysis_json(req: TrafficAnalysisRequest, request: Request) -> JSONResponse:
+        return _run_json_pipeline(
+            req,
+            request,
+            analyze_traffic_and_track_in_roi,
+            "/api/v1/pipelines/traffic-analysis/upload",
+        )
+
+    @app.post("/api/v1/pipelines/traffic-analysis/upload")
+    async def run_traffic_analysis_upload(
+        request: Request,
+        file: UploadFile = File(...),
+        config_json: str = Form(...),
+        source_label: str | None = Form(None),
+    ) -> JSONResponse:
+        return await _run_upload_pipeline(
+            request,
+            file,
+            config_json,
+            source_label,
+            TrafficAnalysisConfig,
+            analyze_traffic_and_track_in_roi,
         )
 
     @app.post("/api/v1/pipelines/license-plate")

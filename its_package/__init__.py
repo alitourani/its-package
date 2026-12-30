@@ -15,6 +15,7 @@ from its_package.models import (
     initialize_yoloe_model,
 )
 from its_package.pipelines import (
+    analyze_traffic_and_track_in_roi,
     count_vehicles_in_roi,
     detect_license_plate_in_vehicle,
     detect_license_plates_in_roi,
@@ -28,6 +29,7 @@ __all__ = [
     "ModelInitializationError",
     "RoiRequiredError",
     "VideoSourceError",
+    "analyze_traffic_and_track_in_roi",
     "count_vehicles_in_roi",
     "detect_license_plate_in_vehicle",
     "detect_license_plates_in_roi",

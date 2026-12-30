@@ -6,8 +6,7 @@ import { VideoPlayerSection } from './components/VideoPlayerSection';
 import {
   checkBackendHealth,
   runLicensePlatePipeline,
-  runTrafficCountPipeline,
-  runVehicleTrackingPipeline,
+  runTrafficAnalysisPipeline,
 } from './services/apiClient';
 import type {
   BackendConnectionConfig,
@@ -17,22 +16,12 @@ import type {
   RoiRegion,
   ToolId,
   ToolReport,
-  TrafficCountConfig,
-  VehicleTrackingConfig,
+  TrafficAnalysisConfig,
   VideoSource,
 } from './types/its';
 import { getPresetPlayableUrl, VIDEO_PRESETS } from './utils/videoPresets';
 
-const DEFAULT_TRAFFIC_CONFIG: TrafficCountConfig = {
-  modelVariant: 'yoloe-2026-n',
-  confidenceThreshold: 0.25,
-  iouThreshold: 0.5,
-  frameStride: 1,
-  targetClasses: ['car', 'truck', 'bus', 'pedestrian'],
-  rois: [],
-};
-
-const DEFAULT_TRACKING_CONFIG: VehicleTrackingConfig = {
+const DEFAULT_ANALYSIS_CONFIG: TrafficAnalysisConfig = {
   modelVariant: 'yoloe-2026-n',
   confidenceThreshold: 0.25,
   iouThreshold: 0.5,
@@ -72,13 +61,11 @@ export const App: React.FC = () => {
     repoPath: VIDEO_PRESETS[0].repoPath,
     fileName: VIDEO_PRESETS[0].repoPath,
   });
-  const [activeTool, setActiveTool] = useState<ToolId>('traffic-count');
+  const [activeTool, setActiveTool] = useState<ToolId>('traffic-analysis');
 
   const [sharedRois, setSharedRois] = useState<RoiRegion[]>([]);
-  const [trafficConfig, setTrafficConfig] =
-    useState<TrafficCountConfig>(DEFAULT_TRAFFIC_CONFIG);
-  const [trackingConfig, setTrackingConfig] =
-    useState<VehicleTrackingConfig>(DEFAULT_TRACKING_CONFIG);
+  const [analysisConfig, setAnalysisConfig] =
+    useState<TrafficAnalysisConfig>(DEFAULT_ANALYSIS_CONFIG);
   const [plateConfig, setPlateConfig] =
     useState<LicensePlateConfig>(DEFAULT_PLATE_CONFIG);
 
@@ -107,8 +94,7 @@ export const App: React.FC = () => {
 
   const handleRoisChange = (nextRois: RoiRegion[]) => {
     setSharedRois(nextRois);
-    setTrafficConfig((prev) => ({ ...prev, rois: nextRois }));
-    setTrackingConfig((prev) => ({ ...prev, rois: nextRois }));
+    setAnalysisConfig((prev) => ({ ...prev, rois: nextRois }));
     setPlateConfig((prev) => ({ ...prev, rois: nextRois }));
     setRunError(null);
   };
@@ -143,30 +129,17 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleRunTrafficCount = () =>
+  const handleRunTrafficAnalysis = () =>
     executePipeline(
       () =>
-        runTrafficCountPipeline({
+        runTrafficAnalysisPipeline({
           mode: backend.mode,
           baseUrl: backend.baseUrl,
           source: source!,
-          config: { ...trafficConfig, rois: sharedRois },
+          config: { ...analysisConfig, rois: sharedRois },
           onProgress: setProgressPct,
         }),
-      'Failed to run Traffic Count pipeline.'
-    );
-
-  const handleRunVehicleTracking = () =>
-    executePipeline(
-      () =>
-        runVehicleTrackingPipeline({
-          mode: backend.mode,
-          baseUrl: backend.baseUrl,
-          source: source!,
-          config: { ...trackingConfig, rois: sharedRois },
-          onProgress: setProgressPct,
-        }),
-      'Failed to run Vehicle Tracking pipeline.'
+      'Failed to run Vehicle Tracking and Traffic Analysis pipeline.'
     );
 
   const handleRunLicensePlate = () =>
@@ -226,21 +199,15 @@ export const App: React.FC = () => {
             <ToolsSection
               activeTool={activeTool}
               onSelectTool={handleSelectTool}
-              trafficConfig={{ ...trafficConfig, rois: sharedRois }}
-              onChangeTrafficConfig={setTrafficConfig}
-              trackingConfig={{ ...trackingConfig, rois: sharedRois }}
-              onChangeTrackingConfig={setTrackingConfig}
+              analysisConfig={{ ...analysisConfig, rois: sharedRois }}
+              onChangeAnalysisConfig={setAnalysisConfig}
               plateConfig={{ ...plateConfig, rois: sharedRois }}
               onChangePlateConfig={setPlateConfig}
               onChangeRois={handleRoisChange}
-              onRunTrafficCount={handleRunTrafficCount}
-              onRunVehicleTracking={handleRunVehicleTracking}
+              onRunTrafficAnalysis={handleRunTrafficAnalysis}
               onRunLicensePlate={handleRunLicensePlate}
-              onResetTrafficConfig={() =>
-                setTrafficConfig({ ...DEFAULT_TRAFFIC_CONFIG, rois: sharedRois })
-              }
-              onResetTrackingConfig={() =>
-                setTrackingConfig({ ...DEFAULT_TRACKING_CONFIG, rois: sharedRois })
+              onResetAnalysisConfig={() =>
+                setAnalysisConfig({ ...DEFAULT_ANALYSIS_CONFIG, rois: sharedRois })
               }
               onResetPlateConfig={() =>
                 setPlateConfig({ ...DEFAULT_PLATE_CONFIG, rois: sharedRois })

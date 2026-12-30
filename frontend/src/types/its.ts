@@ -37,18 +37,9 @@ export type VehicleClass = 'car' | 'truck' | 'bus' | 'pedestrian';
 
 export type YoloeModelVariant = 'yoloe-2026-n';
 
-export type ToolId = 'traffic-count' | 'vehicle-tracking' | 'license-plate';
+export type ToolId = 'traffic-analysis' | 'license-plate';
 
-export interface TrafficCountConfig {
-  modelVariant: YoloeModelVariant;
-  confidenceThreshold: number;
-  iouThreshold: number;
-  frameStride: 1 | 2 | 5;
-  targetClasses: VehicleClass[];
-  rois: RoiRegion[];
-}
-
-export interface VehicleTrackingConfig {
+export interface TrafficAnalysisConfig {
   modelVariant: YoloeModelVariant;
   confidenceThreshold: number;
   iouThreshold: number;

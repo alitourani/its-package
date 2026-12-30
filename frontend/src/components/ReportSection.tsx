@@ -212,6 +212,8 @@ export const ReportSection: React.FC<ReportSectionProps> = ({
                   <span>
                     {activeReport.toolId === 'license-plate'
                       ? 'Processed Output Video (Segmented Vehicles & Detected License Plates)'
+                      : activeReport.toolId === 'traffic-analysis'
+                      ? 'Processed Output Video (Green In-ROI / Orange Out-of-ROI Segmentation, Track IDs & Paths)'
                       : activeReport.toolId === 'vehicle-tracking'
                       ? 'Processed Output Video (Segmentation Masks, Track IDs & Paths)'
                       : 'Processed Output Video (YOLO Labels & Bounding Boxes)'}

@@ -7,7 +7,7 @@ import type {
   VehicleClass,
 } from '../../types/its';
 import { RoiListPanel } from './RoiListPanel';
-import { STRIDE_OPTIONS } from './TrafficCountConfigPanel';
+import { STRIDE_OPTIONS } from './toolOptions';
 
 interface LicensePlateConfigPanelProps {
   config: LicensePlateConfig;
