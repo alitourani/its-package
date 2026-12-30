@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Eye,
@@ -18,6 +18,7 @@ import {
   VIDEO_PRESETS,
   type VideoPreset,
 } from '../utils/videoPresets';
+import { computeContainedVideoRect } from '../utils/videoFrameGeometry';
 import { RoiOverlay, type RoiDrawMode } from './RoiOverlay';
 
 interface VideoPlayerSectionProps {
@@ -34,6 +35,10 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
   onCreateRoi,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [stageSize, setStageSize] = useState<{ width: number; height: number } | null>(null);
+  const [mediaSize, setMediaSize] = useState<{ width: number; height: number } | null>(null);
   const [sourceTab, setSourceTab] = useState<'mp4-link' | 'upload'>('mp4-link');
   const [mp4Input, setMp4Input] = useState(
     source?.repoPath || source?.url || VIDEO_PRESETS[0].repoPath
@@ -42,6 +47,57 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
   const [showRois, setShowRois] = useState(true);
   const [drawMode, setDrawMode] = useState<RoiDrawMode>('none');
   const [draftPoints, setDraftPoints] = useState<Point2D[]>([]);
+
+  useEffect(() => {
+    const stageEl = stageRef.current;
+    if (!stageEl) return;
+
+    const updateStageSize = () => {
+      const rect = stageEl.getBoundingClientRect();
+      setStageSize((prev) =>
+        prev && prev.width === rect.width && prev.height === rect.height
+          ? prev
+          : { width: rect.width, height: rect.height }
+      );
+    };
+
+    updateStageSize();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateStageSize);
+      observer.observe(stageEl);
+      return () => observer.disconnect();
+    }
+
+    window.addEventListener('resize', updateStageSize);
+    return () => window.removeEventListener('resize', updateStageSize);
+  }, []);
+
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (videoEl && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+      setMediaSize({ width: videoEl.videoWidth, height: videoEl.videoHeight });
+    } else {
+      setMediaSize(null);
+    }
+  }, [source?.url]);
+
+  const handleVideoMetadata = () => {
+    const videoEl = videoRef.current;
+    if (videoEl && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+      setMediaSize({ width: videoEl.videoWidth, height: videoEl.videoHeight });
+    }
+  };
+
+  const frameRect =
+    stageSize && stageSize.width > 0 && stageSize.height > 0
+      ? computeContainedVideoRect(
+          stageSize.width,
+          stageSize.height,
+          mediaSize?.width ?? 16,
+          mediaSize?.height ?? 9
+        )
+      : null;
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -255,45 +311,75 @@ export const VideoPlayerSection: React.FC<VideoPlayerSectionProps> = ({
         )}
 
         {/* Prominent Top Video Player Stage */}
-        <div className="video-stage">
+        <div className="video-stage" ref={stageRef}>
           {!source && (
-            <div className="video-empty-state">
-              <Film size={44} color="#ff6b00" strokeWidth={1.6} />
-              <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-strong)' }}>
-                No Roadway Video Loaded Yet
+            <>
+              <div className="video-empty-state">
+                <Film size={44} color="#ff6b00" strokeWidth={1.6} />
+                <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-strong)' }}>
+                  No Roadway Video Loaded Yet
+                </div>
+                <div
+                  style={{
+                    maxWidth: 480,
+                    fontSize: 13.5,
+                    fontWeight: 400,
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  Select one of the repository MP4 presets above, paste a direct .mp4 file URL, or
+                  upload a video file from your computer.
+                </div>
               </div>
-              <div
-                style={{
-                  maxWidth: 480,
-                  fontSize: 13.5,
-                  fontWeight: 400,
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                Select one of the repository MP4 presets above, paste a direct .mp4 file URL, or
-                upload a video file from your computer.
-              </div>
-            </div>
+              <RoiOverlay
+                rois={rois}
+                visible={showRois}
+                drawMode={drawMode}
+                draftPoints={draftPoints}
+                viewWidth={stageSize?.width}
+                viewHeight={stageSize?.height}
+                onAddDraftPoint={handleAddDraftPoint}
+              />
+            </>
           )}
 
           {source && (
-            <video
-              key={source.url}
-              src={source.url}
-              controls
-              playsInline
-              className="video-element"
-            />
-          )}
+            <div
+              className="video-frame-viewport"
+              style={
+                frameRect
+                  ? {
+                      left: `${frameRect.left}px`,
+                      top: `${frameRect.top}px`,
+                      width: `${frameRect.width}px`,
+                      height: `${frameRect.height}px`,
+                    }
+                  : { inset: 0 }
+              }
+            >
+              <video
+                ref={videoRef}
+                key={source.url}
+                src={source.url}
+                controls
+                playsInline
+                onLoadedMetadata={handleVideoMetadata}
+                onResize={handleVideoMetadata}
+                className="video-element"
+              />
 
-          {/* Interactive Polygon ROI Overlay */}
-          <RoiOverlay
-            rois={rois}
-            visible={showRois}
-            drawMode={drawMode}
-            draftPoints={draftPoints}
-            onAddDraftPoint={handleAddDraftPoint}
-          />
+              {/* Interactive Polygon ROI Overlay matched 1:1 to rendered video frame */}
+              <RoiOverlay
+                rois={rois}
+                visible={showRois}
+                drawMode={drawMode}
+                draftPoints={draftPoints}
+                viewWidth={frameRect?.width}
+                viewHeight={frameRect?.height}
+                onAddDraftPoint={handleAddDraftPoint}
+              />
+            </div>
+          )}
         </div>
 
         {/* ROI Drawing Toolbar right under the video */}
