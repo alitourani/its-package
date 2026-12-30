@@ -156,6 +156,7 @@ class ToolReport(CamelModel):
     execution_mode: Literal["rest-api", "standalone"] = "rest-api"
     model_name: str
     processed_video_url: str | None = None
+    avg_frame_time_ms: float = 0.0
     class_breakdown: list[ClassCountBreakdown]
     roi_breakdown: list[RoiCountBreakdown]
     track_summaries: list[TrackSummary] = Field(default_factory=list)

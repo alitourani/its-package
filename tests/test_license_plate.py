@@ -195,4 +195,6 @@ def test_license_plate_pipeline_and_api_endpoints(tmp_path: Path) -> None:
     assert ok_resp.status_code == 200
     body = ok_resp.json()
     assert body["toolId"] == "license-plate"
+    assert isinstance(body["avgFrameTimeMs"], (int, float))
+    assert body["avgFrameTimeMs"] >= 0.0
     assert body["processedVideoUrl"].endswith(f"/api/v1/outputs/{body['id']}/video")

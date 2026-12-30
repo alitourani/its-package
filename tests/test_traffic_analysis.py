@@ -128,6 +128,8 @@ def test_traffic_analysis_segments_outside_orange_and_tracks_inside_green(
     counts_by_class = {r.vehicle_class: r.total for r in report.class_breakdown}
     assert counts_by_class == {"car": 1, "truck": 0, "bus": 0, "pedestrian": 0}
     assert report.roi_breakdown[0].total == 1
+    assert isinstance(report.avg_frame_time_ms, float)
+    assert report.avg_frame_time_ms >= 0.0
     assert out_mp4.exists() and out_mp4.stat().st_size > 100
 
 
@@ -181,5 +183,7 @@ def test_traffic_analysis_api_endpoint(tmp_path: Path) -> None:
     assert ok_resp.status_code == 200
     body = ok_resp.json()
     assert body["toolId"] == "traffic-analysis"
+    assert isinstance(body["avgFrameTimeMs"], (int, float))
+    assert body["avgFrameTimeMs"] >= 0.0
     assert len(body["trackSummaries"]) == 1
     assert body["processedVideoUrl"].endswith(f"/api/v1/outputs/{body['id']}/video")
