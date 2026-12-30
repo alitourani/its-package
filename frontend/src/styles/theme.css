@@ -648,6 +648,19 @@ textarea {
   overflow-x: auto;
   border: 1px solid var(--border-light);
   border-radius: var(--radius-md);
+  background-color: #ffffff;
+}
+
+/* ~41px header + 15 rows (~49px each) = 776px max height before vertical scroll */
+.data-table-scroll {
+  max-height: 776px;
+  overflow-y: auto;
+}
+
+.data-table-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 
 .data-table {
