@@ -8,6 +8,8 @@ interface RoiOverlayProps {
   visible: boolean;
   drawMode: RoiDrawMode;
   draftPoints: Point2D[];
+  viewWidth?: number;
+  viewHeight?: number;
   onAddDraftPoint: (pt: Point2D) => void;
 }
 
@@ -16,9 +18,13 @@ export const RoiOverlay: React.FC<RoiOverlayProps> = ({
   visible,
   drawMode,
   draftPoints,
+  viewWidth,
+  viewHeight,
   onAddDraftPoint,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const vbWidth = viewWidth && viewWidth > 0 ? viewWidth : 1000;
+  const vbHeight = viewHeight && viewHeight > 0 ? viewHeight : 562.5;
 
   const handleClick = (e: React.MouseEvent<SVGSVGElement>) => {
     if (drawMode === 'none' || !svgRef.current) return;
@@ -38,7 +44,7 @@ export const RoiOverlay: React.FC<RoiOverlayProps> = ({
   return (
     <svg
       ref={svgRef}
-      viewBox="0 0 1000 562"
+      viewBox={`0 0 ${vbWidth} ${vbHeight}`}
       preserveAspectRatio="none"
       className="roi-svg-layer"
       onClick={handleClick}
@@ -53,7 +59,7 @@ export const RoiOverlay: React.FC<RoiOverlayProps> = ({
         rois
           .filter((roi) => roi.enabled && roi.points.length >= 3)
           .map((roi) => {
-            const pts = roi.points.map((p) => `${p.x * 1000},${p.y * 562}`).join(' ');
+            const pts = roi.points.map((p) => `${p.x * vbWidth},${p.y * vbHeight}`).join(' ');
             const anchor = roi.points[0];
 
             return (
@@ -68,8 +74,8 @@ export const RoiOverlay: React.FC<RoiOverlayProps> = ({
                 {roi.points.map((p, idx) => (
                   <circle
                     key={idx}
-                    cx={p.x * 1000}
-                    cy={p.y * 562}
+                    cx={p.x * vbWidth}
+                    cy={p.y * vbHeight}
                     r={5.5}
                     fill="#ffffff"
                     stroke={roi.color}
@@ -77,16 +83,16 @@ export const RoiOverlay: React.FC<RoiOverlayProps> = ({
                   />
                 ))}
                 <rect
-                  x={anchor.x * 1000}
-                  y={Math.max(4, anchor.y * 562 - 26)}
+                  x={anchor.x * vbWidth}
+                  y={Math.max(4, anchor.y * vbHeight - 26)}
                   width={150}
                   height={22}
                   rx={6}
                   fill="rgba(34, 38, 43, 0.84)"
                 />
                 <text
-                  x={anchor.x * 1000 + 8}
-                  y={Math.max(19, anchor.y * 562 - 11)}
+                  x={anchor.x * vbWidth + 8}
+                  y={Math.max(19, anchor.y * vbHeight - 11)}
                   fill="#ffffff"
                   fontSize={12}
                   fontWeight={700}
@@ -101,7 +107,7 @@ export const RoiOverlay: React.FC<RoiOverlayProps> = ({
       {isDrawing && draftPoints.length > 0 && (
         <g>
           <polyline
-            points={draftPoints.map((p) => `${p.x * 1000},${p.y * 562}`).join(' ')}
+            points={draftPoints.map((p) => `${p.x * vbWidth},${p.y * vbHeight}`).join(' ')}
             fill="rgba(132, 204, 22, 0.22)"
             stroke="#84cc16"
             strokeWidth={4}
@@ -110,8 +116,8 @@ export const RoiOverlay: React.FC<RoiOverlayProps> = ({
           {draftPoints.map((p, idx) => (
             <circle
               key={idx}
-              cx={p.x * 1000}
-              cy={p.y * 562}
+              cx={p.x * vbWidth}
+              cy={p.y * vbHeight}
               r={7}
               fill="#ffffff"
               stroke="#65a30d"
