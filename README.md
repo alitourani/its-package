@@ -1,10 +1,12 @@
 # ITS Package
 
+![Demo](docs/demo.gif "Demo")
+
 Vision-based **Intelligent Transportation System (ITS)** featuring an **end-to-end GitHub Pages web app** powered by **YOLOE-26 Nano (ONNX Web)** in TypeScript/React, alongside a modular **Python 3.14** package and **FastAPI** REST API for local runs and testing.
 
 ## 🚀 Getting Started
 
-You can choose how to run the system, either the **browser-based** or the **local Python solution**.
+You can run the system either in the **browser** or with the **local Python solution**.
 Choose the mode using the top-right button (REST API).
 
 ### I. GitHub Pages (Browser ONNX Mode — Default, CPU-based)
@@ -13,7 +15,7 @@ This method runs **YOLOE-26 Nano** directly in the browser via `onnxruntime-web`
 
 ### II. Local Python 3.14 Mode (Standalone & REST API — Faster, GPU-based)
 
-This method runs standalone CV functions directly in Python (on your computer) or start the FastAPI server (`python -m its_package.api`).
+This method runs standalone CV functions directly in Python (on your computer) or starts the FastAPI server (`python -m its_package.api`).
 When running locally, the frontend detects `http://localhost:8000` automatically and lets you switch to **Python REST API** mode for CUDA acceleration and H.264 MP4 rendering.
 
 ```bash
