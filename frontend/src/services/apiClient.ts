@@ -1,14 +1,12 @@
 import type {
-  ToolReport,
-  TrafficCountConfig,
-  VehicleTrackingConfig,
   LicensePlateConfig,
+  ToolReport,
+  TrafficAnalysisConfig,
   VideoSource,
 } from '../types/its';
 import {
   runBrowserOnnxLicensePlate,
-  runBrowserOnnxTrafficCount,
-  runBrowserOnnxVehicleTracking,
+  runBrowserOnnxTrafficAnalysis,
 } from './browserOnnxPipeline';
 
 export interface HealthResponse {
@@ -93,40 +91,21 @@ async function submitPipelineToRestApi<TConfig>(params: {
 }
 
 /**
- * Executes the Traffic Count pipeline via Browser ONNX or Python REST API.
- */
-export async function runTrafficCountPipeline(params: {
-  mode: 'browser-onnx' | 'api';
-  baseUrl: string;
-  source: VideoSource;
-  config: TrafficCountConfig;
-  onProgress?: (pct: number) => void;
-}): Promise<ToolReport> {
-  if (params.mode === 'browser-onnx') {
-    return runBrowserOnnxTrafficCount(params.source, params.config, params.onProgress);
-  }
-  return submitPipelineToRestApi({
-    endpoint: '/api/v1/pipelines/traffic-count',
-    ...params,
-  });
-}
-
-/**
- * Executes the Vehicle Tracking (segmentation masks + track paths) pipeline
+ * Executes the merged Vehicle Tracking and Traffic Analysis pipeline
  * via Browser ONNX or Python REST API.
  */
-export async function runVehicleTrackingPipeline(params: {
+export async function runTrafficAnalysisPipeline(params: {
   mode: 'browser-onnx' | 'api';
   baseUrl: string;
   source: VideoSource;
-  config: VehicleTrackingConfig;
+  config: TrafficAnalysisConfig;
   onProgress?: (pct: number) => void;
 }): Promise<ToolReport> {
   if (params.mode === 'browser-onnx') {
-    return runBrowserOnnxVehicleTracking(params.source, params.config, params.onProgress);
+    return runBrowserOnnxTrafficAnalysis(params.source, params.config, params.onProgress);
   }
   return submitPipelineToRestApi({
-    endpoint: '/api/v1/pipelines/vehicle-tracking',
+    endpoint: '/api/v1/pipelines/traffic-analysis',
     ...params,
   });
 }

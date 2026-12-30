@@ -2,8 +2,8 @@ import React from 'react';
 import { Play, RotateCcw } from 'lucide-react';
 import type {
   RoiRegion,
+  TrafficAnalysisConfig,
   VehicleClass,
-  VehicleTrackingConfig,
   YoloeModelVariant,
 } from '../../types/its';
 import { RoiListPanel } from './RoiListPanel';
@@ -11,11 +11,11 @@ import {
   MODEL_OPTIONS,
   STRIDE_OPTIONS,
   VEHICLE_CLASS_OPTIONS,
-} from './TrafficCountConfigPanel';
+} from './toolOptions';
 
-interface VehicleTrackingConfigPanelProps {
-  config: VehicleTrackingConfig;
-  onChange: (next: VehicleTrackingConfig) => void;
+interface TrafficAnalysisConfigPanelProps {
+  config: TrafficAnalysisConfig;
+  onChange: (next: TrafficAnalysisConfig) => void;
   onChangeRois: (next: RoiRegion[]) => void;
   onRun: () => void;
   onReset: () => void;
@@ -25,7 +25,7 @@ interface VehicleTrackingConfigPanelProps {
   errorMsg: string | null;
 }
 
-export const VehicleTrackingConfigPanel: React.FC<VehicleTrackingConfigPanelProps> = ({
+export const TrafficAnalysisConfigPanel: React.FC<TrafficAnalysisConfigPanelProps> = ({
   config,
   onChange,
   onChangeRois,
@@ -46,20 +46,33 @@ export const VehicleTrackingConfigPanel: React.FC<VehicleTrackingConfigPanelProp
 
   return (
     <div className="config-grid">
-      {/* Left: Segmentation & Tracking Settings */}
+      {/* Left: Unified Detection, Segmentation & Tracking Settings */}
       <div className="subpanel col-span-6">
         <h3 className="subpanel-title">
-          <span>YOLOE 2026 Segmentation &amp; Tracking</span>
-          <span className="badge badge-lime">Mask + Track</span>
+          <span>YOLOE 2026 Segmentation, Tracking &amp; Count</span>
+          <span className="badge badge-lime">Merged Tool</span>
         </h3>
+
+        <p
+          style={{
+            margin: '0 0 14px',
+            fontSize: 12.5,
+            fontWeight: 400,
+            color: 'var(--text-muted)',
+          }}
+        >
+          Vehicles outside the ROI are segmented in <strong style={{ color: '#e55e00' }}>orange</strong>;
+          vehicles inside the ROI are segmented in <strong style={{ color: '#16a34a' }}>green</strong>,
+          tracked with path lines &amp; IDs, and counted.
+        </p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
           <div>
-            <label className="field-label" htmlFor="tracking-model-variant">
-              Segmentation Model Architecture
+            <label className="field-label" htmlFor="analysis-model-variant">
+              Model Architecture
             </label>
             <select
-              id="tracking-model-variant"
+              id="analysis-model-variant"
               className="select-input"
               value={config.modelVariant}
               onChange={(e) =>
@@ -79,11 +92,11 @@ export const VehicleTrackingConfigPanel: React.FC<VehicleTrackingConfigPanelProp
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <div>
-              <label className="field-label" htmlFor="track-conf-slider">
+              <label className="field-label" htmlFor="analysis-conf-slider">
                 Confidence Threshold: <strong>{config.confidenceThreshold.toFixed(2)}</strong>
               </label>
               <input
-                id="track-conf-slider"
+                id="analysis-conf-slider"
                 type="range"
                 min={0.05}
                 max={0.95}
@@ -97,11 +110,11 @@ export const VehicleTrackingConfigPanel: React.FC<VehicleTrackingConfigPanelProp
             </div>
 
             <div>
-              <label className="field-label" htmlFor="track-iou-slider">
+              <label className="field-label" htmlFor="analysis-iou-slider">
                 NMS IoU Threshold: <strong>{config.iouThreshold.toFixed(2)}</strong>
               </label>
               <input
-                id="track-iou-slider"
+                id="analysis-iou-slider"
                 type="range"
                 min={0.1}
                 max={0.9}
@@ -117,11 +130,11 @@ export const VehicleTrackingConfigPanel: React.FC<VehicleTrackingConfigPanelProp
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
             <div>
-              <label className="field-label" htmlFor="track-max-age">
+              <label className="field-label" htmlFor="analysis-max-age">
                 Max Track Age
               </label>
               <input
-                id="track-max-age"
+                id="analysis-max-age"
                 type="number"
                 min={1}
                 max={180}
@@ -134,11 +147,11 @@ export const VehicleTrackingConfigPanel: React.FC<VehicleTrackingConfigPanelProp
             </div>
 
             <div>
-              <label className="field-label" htmlFor="track-trail-len">
+              <label className="field-label" htmlFor="analysis-trail-len">
                 Path Length (pts)
               </label>
               <input
-                id="track-trail-len"
+                id="analysis-trail-len"
                 type="number"
                 min={2}
                 max={200}
@@ -151,11 +164,11 @@ export const VehicleTrackingConfigPanel: React.FC<VehicleTrackingConfigPanelProp
             </div>
 
             <div>
-              <label className="field-label" htmlFor="track-mask-alpha">
+              <label className="field-label" htmlFor="analysis-mask-alpha">
                 Mask Opacity: <strong>{config.maskAlpha.toFixed(2)}</strong>
               </label>
               <input
-                id="track-mask-alpha"
+                id="analysis-mask-alpha"
                 type="range"
                 min={0.15}
                 max={0.85}
@@ -170,10 +183,10 @@ export const VehicleTrackingConfigPanel: React.FC<VehicleTrackingConfigPanelProp
           </div>
 
           <div>
-            <span className="field-label" id="tracking-stride-label">
+            <span className="field-label" id="analysis-stride-label">
               Frame Sampling Stride
             </span>
-            <div className="radio-group" role="radiogroup" aria-labelledby="tracking-stride-label">
+            <div className="radio-group" role="radiogroup" aria-labelledby="analysis-stride-label">
               {STRIDE_OPTIONS.map((opt) => {
                 const selected = config.frameStride === opt.value;
                 return (
@@ -183,7 +196,7 @@ export const VehicleTrackingConfigPanel: React.FC<VehicleTrackingConfigPanelProp
                   >
                     <input
                       type="radio"
-                      name="tracking-frame-stride"
+                      name="analysis-frame-stride"
                       value={opt.value}
                       checked={selected}
                       onChange={() => onChange({ ...config, frameStride: opt.value })}
@@ -196,7 +209,7 @@ export const VehicleTrackingConfigPanel: React.FC<VehicleTrackingConfigPanelProp
           </div>
 
           <div>
-            <span className="field-label">Target Classes Inside ROI</span>
+            <span className="field-label">Target Vehicle &amp; Road Classes</span>
             <div className="chip-group">
               {VEHICLE_CLASS_OPTIONS.map((cls) => {
                 const selected = config.targetClasses.includes(cls.id);
@@ -229,7 +242,7 @@ export const VehicleTrackingConfigPanel: React.FC<VehicleTrackingConfigPanelProp
               onChange={(e) => onChange({ ...config, drawTrajectories: e.target.checked })}
               style={{ accentColor: '#ff6b00' }}
             />
-            <span>Draw trajectory path lines for each segmented vehicle</span>
+            <span>Draw trajectory path lines for tracked vehicles inside ROI</span>
           </label>
         </div>
       </div>
@@ -238,7 +251,7 @@ export const VehicleTrackingConfigPanel: React.FC<VehicleTrackingConfigPanelProp
       <RoiListPanel
         rois={config.rois}
         onChangeRois={onChangeRois}
-        actionHint="before running Vehicle Tracking"
+        actionHint="before running Vehicle Tracking and Traffic Analysis"
       />
 
       {/* Run & Progress Footer */}
@@ -266,7 +279,7 @@ export const VehicleTrackingConfigPanel: React.FC<VehicleTrackingConfigPanelProp
                   marginBottom: 6,
                 }}
               >
-                <span>Running YOLOE-2026 Segmentation &amp; Vehicle Tracking...</span>
+                <span>Running Vehicle Tracking &amp; Traffic Analysis...</span>
                 <span>{progressPct}%</span>
               </div>
               <div
@@ -305,8 +318,8 @@ export const VehicleTrackingConfigPanel: React.FC<VehicleTrackingConfigPanelProp
           ) : (
             <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-muted)' }}>
               {hasSource
-                ? 'Segments detected vehicles inside the ROI with per-ID colors, Track IDs, and path lines.'
-                : 'Load a video source in Section 1 to run Vehicle Tracking.'}
+                ? 'Ready to segment, track, and count roadway traffic and push results to Pipeline Output.'
+                : 'Load a video source in Section 1 to run Vehicle Tracking and Traffic Analysis.'}
             </span>
           )}
         </div>
@@ -328,7 +341,7 @@ export const VehicleTrackingConfigPanel: React.FC<VehicleTrackingConfigPanelProp
             disabled={isRunning || !hasSource || config.targetClasses.length === 0}
           >
             <Play size={15} />
-            {isRunning ? 'Processing...' : 'Run Vehicle Tracking'}
+            {isRunning ? 'Processing...' : 'Run Tracking & Analysis'}
           </button>
         </div>
       </div>

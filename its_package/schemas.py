@@ -76,6 +76,15 @@ class VehicleTrackingConfig(CamelModel):
     mask_alpha: float = Field(default=0.45, ge=0.1, le=0.9)
 
 
+class TrafficAnalysisConfig(VehicleTrackingConfig):
+    """Configuration for the merged Vehicle Tracking and Traffic Analysis tool."""
+
+
+class TrafficAnalysisRequest(CamelModel):
+    source: VideoSourcePayload
+    config: TrafficAnalysisConfig
+
+
 class VehicleTrackingRequest(CamelModel):
     source: VideoSourcePayload
     config: VehicleTrackingConfig
@@ -139,7 +148,7 @@ class RoiCountBreakdown(CamelModel):
 
 class ToolReport(CamelModel):
     id: str
-    tool_id: Literal["traffic-count", "vehicle-tracking", "license-plate"] = "traffic-count"
+    tool_id: Literal["traffic-count", "vehicle-tracking", "traffic-analysis", "license-plate"] = "traffic-count"
     tool_name: str = "Traffic Count"
     created_at: str
     source_label: str
